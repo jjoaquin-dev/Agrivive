@@ -32584,8 +32584,11 @@ async function queueSellerVisibilityBoost(sellerId, productId, options = {}) {
     if (!product.isActive || !product.isMarketable || Number(product.productQty ?? 0) <= 0) {
       throw new OrderError(409, "This listing is not available to boost");
     }
-    if (!product.imagUrl)
-      throw new OrderError(409, "Add a product photo before boosting visibility");
+    if (!product.imagUrl) {
+      const [{ mediaCount }] = await tx.select({ mediaCount: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+      if (Number(mediaCount ?? 0) === 0)
+        throw new OrderError(409, "Add a product photo or video before boosting visibility");
+    }
     const [cycle] = await tx.select({ id: listing_cycles.id }).from(listing_cycles).where(and(eq(listing_cycles.productId, productId), lte(listing_cycles.startedAt, now))).orderBy(desc(listing_cycles.startedAt)).limit(1);
     if (!cycle)
       throw new OrderError(409, "This listing cycle is not ready to boost");
@@ -74184,6 +74187,64 @@ function rankVisibilityCandidates(candidates) {
     results
   };
 }
+function rankStallAndMarketCandidates(candidates) {
+  const bySeller = new Map;
+  for (const candidate of candidates) {
+    const list = bySeller.get(candidate.sellerId) ?? [];
+    list.push(candidate);
+    bySeller.set(candidate.sellerId, list);
+  }
+  const stallMeta = new Map;
+  const topPerStall = [];
+  const secondary = [];
+  const candidatesById = new Map(candidates.map((c) => [c.id, c]));
+  for (const stallCandidates of bySeller.values()) {
+    const stallRanking = rankVisibilityCandidates(stallCandidates);
+    stallRanking.results.forEach((res, idx) => {
+      stallMeta.set(res.id, { stallRank: res.rank, stallTotal: stallRanking.results.length, stallResult: res });
+      const original = candidatesById.get(res.id);
+      if (idx === 0)
+        topPerStall.push(original);
+      else
+        secondary.push(original);
+    });
+  }
+  const marketRanking = rankVisibilityCandidates(topPerStall);
+  const secondaryRanking = rankVisibilityCandidates(secondary);
+  const hasSecondary = secondaryRanking.results.length > 0;
+  const marketTotal = marketRanking.results.length;
+  const marketById = new Map(marketRanking.results.map((r) => [r.id, r]));
+  const combinedResults = [
+    ...marketRanking.results.map((r) => ({
+      ...r,
+      marketplaceScore: hasSecondary ? Number((0.5 + r.score * 0.5).toFixed(6)) : r.score
+    })),
+    ...secondaryRanking.results.map((r) => ({
+      ...r,
+      marketplaceScore: Number((r.score * 0.499).toFixed(6))
+    }))
+  ].map((r, index) => {
+    const stall = stallMeta.get(r.id);
+    const market = marketById.get(r.id) ?? null;
+    return {
+      ...r,
+      overallRank: index + 1,
+      stallRank: stall.stallRank,
+      stallTotal: stall.stallTotal,
+      stallResult: stall.stallResult,
+      marketRank: market ? market.rank : null,
+      marketTotal,
+      marketResult: market
+    };
+  });
+  return {
+    policyVersion: ahpTopsisPolicyVersion,
+    weights: marketRanking.weights,
+    consistencyRatio: marketRanking.consistencyRatio,
+    marketTotal,
+    results: combinedResults
+  };
+}
 
 // src/utils/visibility-ranking/boost-select.ts
 var boostLockHours = 6;
@@ -74207,7 +74268,7 @@ function pickBoostCandidate(ranked, lastBoostAtByProduct, now, skipIds = new Set
 // src/utils/visibility-ranking/boost-select.load.ts
 async function selectNextBoost(now = new Date, skipIds = new Set, options = {}) {
   const candidates = await loadEligibleVisibilityCandidates(now);
-  const ranking = rankVisibilityCandidates(candidates);
+  const ranking = rankStallAndMarketCandidates(candidates);
   const productByCycle = new Map(candidates.map((candidate) => [candidate.id, candidate.productId]));
   const boosts = await db.select({
     productId: seller_visibility_boosts.productId,
@@ -74228,8 +74289,8 @@ async function selectNextBoost(now = new Date, skipIds = new Set, options = {}) 
   const picked = pickBoostCandidate(ranking.results.map((result) => ({
     id: result.id,
     productId: productByCycle.get(result.id),
-    rank: result.rank,
-    score: result.score
+    rank: result.overallRank,
+    score: result.marketplaceScore
   })), lastBoostAtByProduct, now, skip);
   const sellerByCycle = new Map(candidates.map((candidate) => [candidate.id, candidate.sellerId]));
   return { sellerByCycle, weights: ranking.weights, consistencyRatio: ranking.consistencyRatio, ranking: ranking.results, ...picked };
@@ -74859,6 +74920,9 @@ async function sendClosingSoonNotices(limit = 500) {
 
 // src/utils/pickup/qr-window.ts
 var AUTO_CONFIRM_HOURS = 3;
+
+// src/utils/s3/private-download.ts
+var SIGN_WINDOW_MS = 30 * 60000;
 
 // src/utils/listing-media/index.ts
 var MAX_LISTING_IMAGE_BYTES = 15 * 1024 * 1024;

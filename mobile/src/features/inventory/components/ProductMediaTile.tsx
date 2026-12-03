@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
-import { ChevronLeft, ChevronRight, Trash2, Video } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Play, Trash2 } from "lucide-react-native";
 import { colors } from "../../../theme";
 import { productMediaStyles as styles } from "./ProductMediaField.styles";
 
@@ -12,6 +12,7 @@ export interface MediaTileItem {
   contentType: string;
   sizeBytes: number;
   previewUri: string | null;
+  localUri?: string;
 }
 
 export const ProductMediaTile: React.FC<{
@@ -19,19 +20,22 @@ export const ProductMediaTile: React.FC<{
   index: number;
   total: number;
   busy: boolean;
+  onPress: () => void;
   onRemove: () => void;
   onMoveLeft: () => void;
   onMoveRight: () => void;
-}> = ({ tile, index, total, busy, onRemove, onMoveLeft, onMoveRight }) => (
+}> = ({ tile, index, total, busy, onPress, onRemove, onMoveLeft, onMoveRight }) => (
   <View style={styles.tile}>
-    {tile.mediaType === "image" && tile.previewUri ? (
-      <Image source={{ uri: tile.previewUri }} style={styles.image} resizeMode="cover" accessibilityLabel={`Listing photo ${index + 1}`} />
-    ) : (
-      <View style={styles.videoTile}>
-        <Video size={22} color={colors.primary} />
-        <Text style={styles.videoLabel}>Video {index + 1}</Text>
-      </View>
-    )}
+    <Pressable onPress={onPress} style={styles.tileTap} accessibilityRole="button" accessibilityLabel={`View listing ${tile.mediaType} ${index + 1}`}>
+      {tile.mediaType === "image" && tile.previewUri ? (
+        <Image source={{ uri: tile.previewUri, cache: "force-cache" }} style={styles.image} resizeMode="cover" accessibilityLabel={`Listing photo ${index + 1}`} />
+      ) : (
+        <View style={styles.videoTile}>
+          <View style={styles.videoPlayCircle}><Play size={14} color={colors.white} fill={colors.white} /></View>
+          <Text style={styles.videoLabel}>Video {index + 1}</Text>
+        </View>
+      )}
+    </Pressable>
     {index === 0 ? <View style={styles.coverBadge}><Text style={styles.coverText}>Cover</Text></View> : null}
     <Pressable onPress={onRemove} disabled={busy} accessibilityRole="button" accessibilityLabel={`Remove media ${index + 1}`} style={styles.removeBtn}>
       <View style={styles.removeBadge}>

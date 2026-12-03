@@ -33,9 +33,10 @@ export function AutoPostSwitches({ products }: { products: Product[] }) {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {listed.map((product) => {
         const on = overrides[product.id] ?? product.autoPostEnabled === true;
+        const thumb = product.displayImageUrl || product.imagUrl;
         return (
           <View key={product.id} style={styles.row}>
-            {product.imagUrl ? <Image source={{ uri: product.displayImageUrl ?? product.imagUrl }} style={styles.photo} /> : <View style={[styles.photo, styles.placeholder]} />}
+            {thumb ? <Image source={{ uri: thumb, cache: "force-cache" }} style={styles.photo} /> : <View style={[styles.photo, styles.placeholder]} />}
             <View style={styles.body}>
               <Text style={styles.name} numberOfLines={1}>{product.productName}</Text>
               <Text style={[styles.state, { color: on ? colors.primary : colors.textMuted }]}>{on ? "On" : "Off"}</Text>

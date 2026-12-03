@@ -106,7 +106,7 @@ export function StallInstagramGallery({
                   style={styles.tile}
                 >
                   {!isVideo && previewUri ? (
-                    <Image source={{ uri: previewUri }} style={styles.image} resizeMode="cover" />
+                    <Image source={{ uri: previewUri, cache: "force-cache" }} style={styles.image} resizeMode="cover" />
                   ) : (
                     <View style={styles.videoTile}>
                       <View style={styles.videoPlayCircle}>

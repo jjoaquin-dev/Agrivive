@@ -1,6 +1,4 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { getS3Client } from "../s3";
+import { createPrivateDownloadUrl } from "../s3/private-download";
 import { OrderError } from "../order-types";
 
 function imageLocation(imageUrl: string) {
@@ -31,10 +29,7 @@ export async function getProductImageDisplayUrl(imageUrl: string | null, sellerI
   if (!imageUrl) return null;
   try { validateProductImageReference(imageUrl, sellerId); }
   catch { return null; }
-  const { url, bucket, ownedBucket } = imageLocation(imageUrl);
+  const { url, ownedBucket } = imageLocation(imageUrl);
   if (!ownedBucket) return imageUrl;
-  return getSignedUrl(getS3Client(), new GetObjectCommand({
-    Bucket: bucket,
-    Key: decodeURIComponent(url.pathname.slice(1)),
-  }), { expiresIn: 3600 });
+  return createPrivateDownloadUrl(decodeURIComponent(url.pathname.slice(1)), 3600);
 }

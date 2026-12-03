@@ -20,7 +20,13 @@ const peso = (value: number) => `₱${Number.isInteger(value) ? value : value.to
 
 function placement(item: SellerVisibilityItem) {
   if (item.score === null || !item.rank) return { label: "Not shown yet", line: item.reason || "Add stock and keep the listing on so buyers can see it.", tone: "warn" as const };
-  return { label: item.totalRanked ? `Rank ${item.rank} of ${item.totalRanked}` : `Rank ${item.rank}`, line: "Buyers see higher ranks first.", tone: item.rank === 1 ? "good" as const : "quiet" as const };
+  const label = item.totalRanked ? `Stall ${item.rank} of ${item.totalRanked}` : `Stall #${item.rank}`;
+  const line = item.marketRank && item.marketTotal
+    ? `Market #${item.marketRank} of ${item.marketTotal} stalls · Top 1 from each stall shows first.`
+    : item.rank > 1
+      ? "Only your #1 listing competes at the top of the market."
+      : "Buyers see higher ranks first.";
+  return { label, line, tone: item.rank === 1 ? "good" as const : "quiet" as const };
 }
 
 const tones = {

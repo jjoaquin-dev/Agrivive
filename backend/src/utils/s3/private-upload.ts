@@ -9,7 +9,7 @@ export async function uploadPrivateObject(params: { buffer: Buffer; key: string;
     Key: params.key,
     Body: params.buffer,
     ContentType: params.contentType,
-    CacheControl: "private, no-store",
+    CacheControl: "private, max-age=31536000, immutable",
   }));
   return params.key;
 }

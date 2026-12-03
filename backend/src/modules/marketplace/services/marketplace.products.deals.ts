@@ -3,7 +3,7 @@ import { db } from "../../../db";
 import { sellers_product, sellers_profile, user } from "../../../db/schema";
 import { ahpTopsisPolicyVersion } from "../../../utils/ahp-topsis";
 import { loadEligibleVisibilityCandidates } from "../../../utils/visibility-ranking/load";
-import { rankVisibilityCandidates } from "../../../utils/visibility-ranking";
+import { rankStallAndMarketCandidates } from "../../../utils/visibility-ranking";
 import { hydrateMarketplaceProducts } from "./marketplace.product.cards";
 
 // A deal is priced at most 70% of the base price (30%+ off).
@@ -14,11 +14,11 @@ export async function listMarketplaceDeals(limit: number) {
   const candidates = await loadEligibleVisibilityCandidates(evaluatedAt);
   if (!candidates.length) return { products: [], evaluatedAt: evaluatedAt.toISOString() };
 
-  const ranking = rankVisibilityCandidates(candidates.map((candidate) => ({
-    id: candidate.cycleId, publishedAt: candidate.publishedAt, criteria: candidate.criteria,
+  const ranking = rankStallAndMarketCandidates(candidates.map((candidate) => ({
+    id: candidate.cycleId, sellerId: candidate.sellerId, publishedAt: candidate.publishedAt, criteria: candidate.criteria,
   })));
   const productIdByCycle = new Map(candidates.map((candidate) => [candidate.cycleId, candidate.productId]));
-  const scoreByProduct = new Map(ranking.results.map((result) => [productIdByCycle.get(result.id)!, result.score]));
+  const scoreByProduct = new Map(ranking.results.map((result) => [productIdByCycle.get(result.id)!, result.marketplaceScore]));
   const orderedProductIds = ranking.results.map((result) => productIdByCycle.get(result.id)!);
 
   const rows = orderedProductIds.length ? await db.select({

@@ -27,7 +27,7 @@ export function BoostHistoryCard({ item, onOpen }: Props) {
     <View style={[styles.card, bad && styles.cardBad]}>
       <View style={styles.cardHeader}>
         {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={styles.photo} />
+          <Image source={{ uri: item.imageUrl, cache: "force-cache" }} style={styles.photo} />
         ) : (
           <View style={[styles.photo, styles.photoPlaceholder]} />
         )}

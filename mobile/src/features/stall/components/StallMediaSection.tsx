@@ -9,6 +9,7 @@ import {
   type PickedSellerMedia,
   uploadSellerMedia,
 } from "../../../api/sellerMedia";
+import { formatUploadButtonLabel, isUploadAbortError } from "../../../api/uploadMediaFile";
 import { colors } from "../../../theme";
 import { StallInstagramGallery, type StallGalleryItem } from "./StallInstagramGallery";
 import { stallMediaStyles as styles } from "./StallMediaSection.styles";
@@ -23,10 +24,14 @@ export function StallMediaSection({ required = false, error, onCountChange }: St
   const [items, setItems] = useState<StallGalleryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const onCountChangeRef = useRef(onCountChange);
   onCountChangeRef.current = onCountChange;
+
+  useEffect(() => () => uploadAbortRef.current?.abort(), []);
 
   const loadMedia = useCallback(async () => {
     setLoading(true);
@@ -52,19 +57,30 @@ export function StallMediaSection({ required = false, error, onCountChange }: St
   const uploadAssets = async (assets: PickedSellerMedia[]) => {
     const remaining = MAX_SELLER_MEDIA - items.length;
     if (remaining <= 0) return;
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setUploading(true);
+    setUploadPercent(0);
     setLocalError(null);
     try {
       for (const asset of assets.slice(0, remaining)) {
-        const res = await uploadSellerMedia(asset);
+        setUploadPercent(0);
+        const res = await uploadSellerMedia(asset, {
+          signal: controller.signal,
+          onProgress: setUploadPercent,
+        });
         setItems((prev) => [...prev, { ...res.item, localUri: asset.uri }]);
       }
       if (assets.length > remaining) {
         setLocalError(`Only the first ${remaining} file(s) were added. Maximum is ${MAX_SELLER_MEDIA}.`);
       }
     } catch (err: any) {
-      setLocalError(err?.message || "Could not upload one of the selected files.");
+      if (!controller.signal.aborted && !isUploadAbortError(err)) {
+        setLocalError(err?.message || "Could not upload one of the selected files.");
+      }
     } finally {
+      uploadAbortRef.current = null;
+      setUploadPercent(null);
       setUploading(false);
     }
   };
@@ -161,10 +177,16 @@ export function StallMediaSection({ required = false, error, onCountChange }: St
         >
           {uploading ? <ActivityIndicator size="small" color={colors.primary} /> : <Plus size={16} color={disabled ? colors.textMuted : colors.primary} />}
           <Text style={[styles.actionBtnText, disabled && styles.actionBtnTextDisabled]}>
-            {uploading ? "Uploading..." : limitReached ? `Max ${MAX_SELLER_MEDIA} reached` : "Gallery / Video"}
+            {formatUploadButtonLabel(uploading, uploadPercent, limitReached, MAX_SELLER_MEDIA)}
           </Text>
         </Pressable>
       </View>
+
+      {uploading ? (
+        <Pressable onPress={() => uploadAbortRef.current?.abort()} accessibilityRole="button" style={styles.retryBtn}>
+          <Text style={styles.retryText}>Cancel upload</Text>
+        </Pressable>
+      ) : null}
 
       {displayError ? <Text style={styles.errorText}>{displayError}</Text> : null}
       {localError && !loading ? (

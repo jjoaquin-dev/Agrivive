@@ -130361,6 +130361,11 @@ var _mw7 = (Command, cs, config, o) => [
   $getSsecPlugin(config),
   $getS3ExpiresMiddlewarePlugin(config)
 ];
+var _mw8 = (Command, cs, config, o) => [
+  $getThrow200ExceptionsPlugin(config),
+  $getSsecPlugin(config),
+  $getS3ExpiresMiddlewarePlugin(config)
+];
 var _mw11 = (Command, cs, config, o) => [
   $getFlexibleChecksumsPlugin(config, {
     requestAlgorithmMember: { httpHeader: "x-amz-sdk-checksum-algorithm", name: "ChecksumAlgorithm" },
@@ -136810,6 +136815,10 @@ class DeleteObjectCommand extends command(_ep0, _mw0, "DeleteObject", DeleteObje
 class GetObjectCommand extends command(_ep0, _mw7, "GetObject", GetObject$) {
 }
 
+// node_modules/@aws-sdk/client-s3/dist-es/commands/HeadObjectCommand.js
+class HeadObjectCommand extends command(_ep0, _mw8, "HeadObject", HeadObject$) {
+}
+
 // node_modules/@aws-sdk/client-s3/dist-es/commands/PutObjectCommand.js
 class PutObjectCommand extends command(_ep0, _mw11, "PutObject", PutObject$) {
 }
@@ -136981,20 +136990,26 @@ var PLAYABLE_VIDEO_TYPES = {
   webm: "video/webm",
   ogv: "video/ogg"
 };
+var SIGN_WINDOW_MS = 30 * 60000;
+function alignedSigningDate() {
+  return new Date(Math.floor(Date.now() / SIGN_WINDOW_MS) * SIGN_WINDOW_MS);
+}
 function responseContentTypeForKey(key) {
   const ext = key.split("?")[0]?.split(".").pop()?.toLowerCase() ?? "";
   return PLAYABLE_VIDEO_TYPES[ext];
 }
-async function createPrivateDownloadUrl(key, expiresIn = 300) {
+async function createPrivateDownloadUrl(key, expiresIn = 3600) {
   const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
   if (!bucket)
     throw new Error("AWS_S3_BUCKET_NAME is required");
   const responseContentType = responseContentTypeForKey(key);
+  const effectiveExpires = Math.max(expiresIn, 3600) + SIGN_WINDOW_MS / 1000;
   return getSignedUrl(getS3Client(), new GetObjectCommand({
     Bucket: bucket,
     Key: key,
+    ResponseCacheControl: "private, max-age=3600",
     ...responseContentType ? { ResponseContentType: responseContentType } : {}
-  }), { expiresIn });
+  }), { expiresIn: effectiveExpires, signingDate: alignedSigningDate() });
 }
 
 // src/utils/product-image/index.ts
@@ -137030,13 +137045,10 @@ async function getProductImageDisplayUrl(imageUrl, sellerId) {
   } catch {
     return null;
   }
-  const { url, bucket, ownedBucket } = imageLocation(imageUrl);
+  const { url, ownedBucket } = imageLocation(imageUrl);
   if (!ownedBucket)
     return imageUrl;
-  return getSignedUrl(getS3Client(), new GetObjectCommand({
-    Bucket: bucket,
-    Key: decodeURIComponent(url.pathname.slice(1))
-  }), { expiresIn: 3600 });
+  return createPrivateDownloadUrl(decodeURIComponent(url.pathname.slice(1)), 3600);
 }
 
 // src/utils/listing-media/index.ts
@@ -137132,6 +137144,15 @@ var stagedListingMediaItem = t.Object({
   mediaType: t.Union([t.Literal("image"), t.Literal("video")]),
   contentType: t.String({ minLength: 3, maxLength: 120 }),
   sizeBytes: t.Integer({ minimum: 1, maximum: MAX_LISTING_VIDEO_BYTES })
+});
+var sellerProductMediaPresignModel = t.Object({
+  contentType: t.String({ minLength: 3, maxLength: 120 }),
+  fileName: t.Optional(t.String({ maxLength: 255 })),
+  sizeBytes: t.Integer({ minimum: 1, maximum: MAX_LISTING_VIDEO_BYTES })
+});
+var sellerProductMediaCompleteModel = t.Object({
+  objectKey: t.String({ minLength: 10, maxLength: 500 }),
+  contentType: t.Optional(t.String({ minLength: 3, maxLength: 120 }))
 });
 
 // src/modules/seller/model/seller.product.create.ts
@@ -179578,6 +179599,64 @@ function rankVisibilityCandidates(candidates) {
     results
   };
 }
+function rankStallAndMarketCandidates(candidates) {
+  const bySeller = new Map;
+  for (const candidate of candidates) {
+    const list = bySeller.get(candidate.sellerId) ?? [];
+    list.push(candidate);
+    bySeller.set(candidate.sellerId, list);
+  }
+  const stallMeta = new Map;
+  const topPerStall = [];
+  const secondary = [];
+  const candidatesById = new Map(candidates.map((c) => [c.id, c]));
+  for (const stallCandidates of bySeller.values()) {
+    const stallRanking = rankVisibilityCandidates(stallCandidates);
+    stallRanking.results.forEach((res, idx) => {
+      stallMeta.set(res.id, { stallRank: res.rank, stallTotal: stallRanking.results.length, stallResult: res });
+      const original = candidatesById.get(res.id);
+      if (idx === 0)
+        topPerStall.push(original);
+      else
+        secondary.push(original);
+    });
+  }
+  const marketRanking = rankVisibilityCandidates(topPerStall);
+  const secondaryRanking = rankVisibilityCandidates(secondary);
+  const hasSecondary = secondaryRanking.results.length > 0;
+  const marketTotal = marketRanking.results.length;
+  const marketById = new Map(marketRanking.results.map((r) => [r.id, r]));
+  const combinedResults = [
+    ...marketRanking.results.map((r) => ({
+      ...r,
+      marketplaceScore: hasSecondary ? Number((0.5 + r.score * 0.5).toFixed(6)) : r.score
+    })),
+    ...secondaryRanking.results.map((r) => ({
+      ...r,
+      marketplaceScore: Number((r.score * 0.499).toFixed(6))
+    }))
+  ].map((r, index) => {
+    const stall = stallMeta.get(r.id);
+    const market = marketById.get(r.id) ?? null;
+    return {
+      ...r,
+      overallRank: index + 1,
+      stallRank: stall.stallRank,
+      stallTotal: stall.stallTotal,
+      stallResult: stall.stallResult,
+      marketRank: market ? market.rank : null,
+      marketTotal,
+      marketResult: market
+    };
+  });
+  return {
+    policyVersion: ahpTopsisPolicyVersion,
+    weights: marketRanking.weights,
+    consistencyRatio: marketRanking.consistencyRatio,
+    marketTotal,
+    results: combinedResults
+  };
+}
 
 // src/utils/trust/review-counts.ts
 var reviewCounts = isNull2(order_reviews.ignoredAt);
@@ -179660,7 +179739,7 @@ async function getSellerWeightedSurplusVisibility(sellerId) {
   });
   const evaluatedAt = new Date;
   const candidates = await loadEligibleVisibilityCandidates(evaluatedAt);
-  const ranking = rankVisibilityCandidates(candidates);
+  const ranking = rankStallAndMarketCandidates(candidates);
   const candidatesByProduct = new Map(candidates.map((candidate) => [candidate.productId, candidate]));
   const resultsByCycle = new Map(ranking.results.map((result) => [result.id, result]));
   return products.map((product) => {
@@ -179673,35 +179752,38 @@ async function getSellerWeightedSurplusVisibility(sellerId) {
     };
     if (!candidate || !result) {
       let reason = "Listing is not eligible";
-      if (!product.isActive) {
+      if (!product.isActive)
         reason = "Listing is archived / inactive";
-      } else if (!product.isMarketable) {
+      else if (!product.isMarketable)
         reason = "Listing is marked not marketable";
-      } else if (Number(product.productQty) <= 0) {
+      else if (Number(product.productQty) <= 0)
         reason = "Stock is zero";
-      } else if (Number(product.productPrice) <= 0) {
+      else if (Number(product.productPrice) <= 0)
         reason = "Price must be greater than zero";
-      }
       return { ...base, score: null, rank: null, reason };
     }
+    const displayResult = result.stallTotal === 1 && result.marketResult ? result.marketResult : result.stallResult;
     return {
       ...base,
-      score: Number(result.score.toFixed(4)),
-      rank: result.rank,
-      totalRanked: ranking.results.length,
-      criteria: result.criteria,
-      normalizedCriteria: result.normalizedCriteria,
+      score: Number(displayResult.score.toFixed(4)),
+      rank: result.stallRank,
+      totalRanked: result.stallTotal,
+      marketRank: result.marketRank,
+      marketTotal: result.marketTotal,
+      marketScore: result.marketResult ? Number(result.marketResult.score.toFixed(4)) : null,
+      criteria: displayResult.criteria,
+      normalizedCriteria: displayResult.normalizedCriteria,
       weights: ranking.weights,
       inputs: {
-        postingAge: result.criteria.postingAge,
-        priceDrop: result.criteria.priceDrop,
-        stockLevel: result.criteria.stockLevel,
-        sellerReliability: result.criteria.sellerReliability,
+        postingAge: displayResult.criteria.postingAge,
+        priceDrop: displayResult.criteria.priceDrop,
+        stockLevel: displayResult.criteria.stockLevel,
+        sellerReliability: displayResult.criteria.sellerReliability,
         vegetableKey: candidate.productName
       },
       distances: {
-        toIdeal: Number(result.distanceToIdeal.toFixed(4)),
-        toWorst: Number(result.distanceToWorst.toFixed(4))
+        toIdeal: Number(displayResult.distanceToIdeal.toFixed(4)),
+        toWorst: Number(displayResult.distanceToWorst.toFixed(4))
       }
     };
   });
@@ -180812,6 +180894,15 @@ var sellerMediaUploadModel = t.Object({
 var sellerMediaIdParams = t.Object({
   id: t.String({ format: "uuid" })
 });
+var sellerMediaPresignModel = t.Object({
+  contentType: t.String({ minLength: 3, maxLength: 120 }),
+  fileName: t.Optional(t.String({ maxLength: 255 })),
+  sizeBytes: t.Integer({ minimum: 1, maximum: MAX_SELLER_VIDEO_BYTES })
+});
+var sellerMediaCompleteModel = t.Object({
+  objectKey: t.String({ minLength: 10, maxLength: 500 }),
+  contentType: t.Optional(t.String({ minLength: 3, maxLength: 120 }))
+});
 
 // src/modules/seller/services/seller.media.list.ts
 async function listSellerMedia(sellerId) {
@@ -180842,20 +180933,9 @@ async function uploadPrivateObject(params) {
     Key: params.key,
     Body: params.buffer,
     ContentType: params.contentType,
-    CacheControl: "private, no-store"
+    CacheControl: "private, max-age=31536000, immutable"
   }));
   return params.key;
-}
-
-// src/utils/s3/delete-object.ts
-async function deleteFromS3(key) {
-  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
-  if (!bucket || !key)
-    return;
-  await getS3Client().send(new DeleteObjectCommand({
-    Bucket: bucket,
-    Key: key
-  }));
 }
 
 // src/utils/video-transcode/index.ts
@@ -180865,10 +180945,25 @@ import { join as join3 } from "path";
 var WEBM_VIDEO = new Set(["vp8", "vp9", "av1"]);
 var WEBM_AUDIO = new Set(["opus", "vorbis"]);
 var MP4_AUDIO = new Set(["aac", "mp3"]);
-async function runTool(cmd) {
+async function runTool(cmd, timeoutMs = 45000) {
   const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
-  const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
-  return { exitCode, stdout };
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      proc.kill();
+    } catch {}
+  }, timeoutMs);
+  try {
+    const [exitCode, stdout] = await Promise.all([
+      proc.exited,
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text()
+    ]);
+    return { exitCode: timedOut ? -1 : exitCode, stdout };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 function isBrowserSafeMp4Video(probe) {
   const video = probe.streams?.find((s) => s.codec_type === "video");
@@ -180972,6 +181067,9 @@ async function normalizeUploadedVideo(buffer, detected) {
     if ((detected.ext === "mov" || detected.ext === "m4v") && isBrowserSafeMp4Video(parsed)) {
       const remuxed = await runTool([
         ffmpegBin,
+        "-nostdin",
+        "-loglevel",
+        "error",
         "-y",
         "-i",
         inputPath,
@@ -181001,6 +181099,9 @@ async function normalizeUploadedVideo(buffer, detected) {
     }
     const transcoded = await runTool([
       ffmpegBin,
+      "-nostdin",
+      "-loglevel",
+      "error",
       "-y",
       "-i",
       inputPath,
@@ -181020,7 +181121,7 @@ async function normalizeUploadedVideo(buffer, detected) {
       "-b:a",
       "128k",
       outputPath
-    ]);
+    ], 90000);
     if (transcoded.exitCode !== 0) {
       throw new OrderError(422, "Unsupported video codec. Upload a standard MP4 (H.264) or WebM video.");
     }
@@ -181035,6 +181136,60 @@ async function normalizeUploadedVideo(buffer, detected) {
   } finally {
     if (dir)
       await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+// src/utils/s3/delete-object.ts
+async function deleteFromS3(key) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  if (!bucket || !key)
+    return;
+  await getS3Client().send(new DeleteObjectCommand({
+    Bucket: bucket,
+    Key: key
+  }));
+}
+
+// src/modules/seller/services/seller.media.save.ts
+async function saveSellerMediaRecord(params) {
+  try {
+    const result = await db2.transaction(async (tx) => {
+      await requireVerifiedSeller(tx, params.sellerId, false);
+      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${params.sellerId}), 4)`);
+      const [current] = await tx.select({ total: count() }).from(seller_media).where(eq(seller_media.sellerId, params.sellerId));
+      const existingCount = Number(current?.total ?? 0);
+      if (existingCount >= MAX_SELLER_MEDIA) {
+        throw new OrderError(422, `You can upload at most ${MAX_SELLER_MEDIA} stall photos and videos combined.`);
+      }
+      const [created] = await tx.insert(seller_media).values({
+        sellerId: params.sellerId,
+        mediaType: params.mediaType,
+        objectKey: params.key,
+        contentType: params.contentType,
+        sizeBytes: params.sizeBytes,
+        sortOrder: existingCount
+      }).returning();
+      if (!created)
+        throw new Error("Failed to save stall media");
+      return { created, totalCount: existingCount + 1 };
+    });
+    const displayUrl = await createPrivateDownloadUrl(result.created.objectKey, 3600).catch(() => null);
+    return {
+      item: {
+        id: result.created.id,
+        mediaType: result.created.mediaType,
+        contentType: result.created.contentType,
+        sizeBytes: result.created.sizeBytes,
+        sortOrder: result.created.sortOrder,
+        displayUrl,
+        createdAt: result.created.createdAt
+      },
+      count: result.totalCount,
+      maxCount: MAX_SELLER_MEDIA
+    };
+  } catch (error) {
+    await deleteFromS3(params.key).catch(() => {});
+    throw error;
   }
 }
 
@@ -181062,50 +181217,165 @@ async function uploadSellerMedia(sellerId, file) {
     throw new OrderError(422, `You can upload at most ${MAX_SELLER_MEDIA} stall photos and videos combined.`);
   }
   const key = `seller-media/${sellerId}/${crypto.randomUUID()}.${detected.ext}`;
-  await uploadPrivateObject({
-    buffer,
+  await uploadPrivateObject({ buffer, key, contentType: detected.contentType });
+  return saveSellerMediaRecord({
+    sellerId,
     key,
-    contentType: detected.contentType
+    mediaType: detected.mediaType,
+    contentType: detected.contentType,
+    sizeBytes: buffer.length
   });
+}
+
+// src/utils/s3/private-presign.ts
+var HEAD_RANGE_BYTES = 65536;
+var TAIL_RANGE_BYTES = 2 * 1024 * 1024;
+var ALLOWED_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif", "avif"]);
+var ALLOWED_VIDEO_MIMES = {
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/x-m4v": "m4v",
+  "video/webm": "webm"
+};
+function resolvePresignMediaTarget(params) {
+  const mime = (params.contentType || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const rawExt = (params.fileName || "").split("?")[0]?.split(".").pop()?.trim().toLowerCase() ?? "";
+  if (mime in ALLOWED_VIDEO_MIMES) {
+    if (params.sizeBytes > params.maxVideoBytes)
+      throw new OrderError(422, "Videos must be 50 MB or smaller.");
+    const ext = rawExt && Object.values(ALLOWED_VIDEO_MIMES).includes(rawExt) ? rawExt : ALLOWED_VIDEO_MIMES[mime];
+    return { mediaType: "video", contentType: mime, ext };
+  }
+  if (mime.startsWith("video/")) {
+    throw new OrderError(422, "Unsupported video format. Upload an MP4, MOV, or WebM video.");
+  }
+  if (!mime.startsWith("image/") || mime === "image/svg+xml") {
+    throw new OrderError(422, "Choose a valid photo or video file.");
+  }
+  if (params.sizeBytes > params.maxImageBytes)
+    throw new OrderError(422, "Photos must be 15 MB or smaller.");
+  const extFromMime = mime === "image/jpeg" ? "jpg" : mime.slice("image/".length).replace(/[^a-z0-9]/g, "");
+  const ext = rawExt && ALLOWED_IMAGE_EXTS.has(rawExt) ? rawExt === "jpeg" ? "jpg" : rawExt : extFromMime || "jpg";
+  return { mediaType: "image", contentType: mime, ext };
+}
+async function readObjectBytes(bucket, key, range) {
+  const res = await getS3Client().send(new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ...range ? { Range: range } : {}
+  }));
+  if (!res.Body)
+    throw new OrderError(400, "Uploaded file could not be read.");
+  const bytes = await res.Body.transformToByteArray();
+  return Buffer.from(bytes);
+}
+async function createPrivatePresignedUpload(params) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  if (!bucket)
+    throw new Error("AWS_S3_BUCKET_NAME is required");
+  const uploadUrl = await getSignedUrl(getS3Client(), new PutObjectCommand({
+    Bucket: bucket,
+    Key: params.key,
+    ContentType: params.contentType
+  }), { expiresIn: params.expiresIn ?? 600 });
+  return {
+    uploadUrl,
+    objectKey: params.key,
+    headers: { "Content-Type": params.contentType }
+  };
+}
+async function verifyPrivateUploadedMedia(params) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  if (!bucket)
+    throw new Error("AWS_S3_BUCKET_NAME is required");
+  if (!params.key.startsWith(params.expectedPrefix) || params.key.includes("..")) {
+    throw new OrderError(400, "Invalid uploaded file reference.");
+  }
+  let objectKey = params.key;
   try {
-    const result = await db2.transaction(async (tx) => {
-      await requireVerifiedSeller(tx, sellerId, false);
-      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${sellerId}), 4)`);
-      const [current] = await tx.select({ total: count() }).from(seller_media).where(eq(seller_media.sellerId, sellerId));
-      const existingCount = Number(current?.total ?? 0);
-      if (existingCount >= MAX_SELLER_MEDIA) {
-        throw new OrderError(422, `You can upload at most ${MAX_SELLER_MEDIA} stall photos and videos combined.`);
-      }
-      const [created] = await tx.insert(seller_media).values({
-        sellerId,
-        mediaType: detected.mediaType,
-        objectKey: key,
-        contentType: detected.contentType,
-        sizeBytes: buffer.length,
-        sortOrder: existingCount
-      }).returning();
-      if (!created)
-        throw new Error("Failed to save stall media");
-      return { created, totalCount: existingCount + 1 };
+    const head = await getS3Client().send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })).catch(() => null);
+    const size = Number(head?.ContentLength ?? 0);
+    if (!head || size <= 0) {
+      throw new OrderError(400, "Uploaded file was not found or is empty.");
+    }
+    if (size > params.maxVideoBytes) {
+      throw new OrderError(422, "Videos must be 50 MB or smaller.");
+    }
+    const headRangeEnd = Math.min(size - 1, HEAD_RANGE_BYTES - 1);
+    const headBuf = await readObjectBytes(bucket, objectKey, `bytes=0-${headRangeEnd}`);
+    const detected = inspectSafeMedia({
+      buffer: headBuf,
+      mimeType: params.mimeType || head.ContentType,
+      fileName: objectKey,
+      allowedKinds: ["image", "video"]
     });
-    const displayUrl = await createPrivateDownloadUrl(result.created.objectKey, 3600).catch(() => null);
-    return {
-      item: {
-        id: result.created.id,
-        mediaType: result.created.mediaType,
-        contentType: result.created.contentType,
-        sizeBytes: result.created.sizeBytes,
-        sortOrder: result.created.sortOrder,
-        displayUrl,
-        createdAt: result.created.createdAt
-      },
-      count: result.totalCount,
-      maxCount: MAX_SELLER_MEDIA
-    };
+    if (detected.mediaType === "image" && size > params.maxImageBytes) {
+      throw new OrderError(422, "Photos must be 15 MB or smaller.");
+    }
+    if (detected.mediaType === "video") {
+      const hasFfmpeg = Boolean(Bun.which("ffprobe") && Bun.which("ffmpeg"));
+      if (hasFfmpeg) {
+        const fullBuffer = size <= headBuf.length ? headBuf : await readObjectBytes(bucket, objectKey);
+        const normalized = await normalizeUploadedVideo(fullBuffer, detected);
+        if (normalized.buffer !== fullBuffer || normalized.detected.ext !== detected.ext) {
+          const nextKey = `${params.expectedPrefix}${crypto.randomUUID()}.${normalized.detected.ext}`;
+          await uploadPrivateObject({ buffer: normalized.buffer, key: nextKey, contentType: normalized.detected.contentType });
+          await deleteFromS3(objectKey).catch(() => {});
+          objectKey = nextKey;
+        }
+        return { objectKey, detected: normalized.detected, sizeBytes: normalized.buffer.length };
+      }
+      if (detected.ext === "mp4" && !headBuf.includes(Buffer.from("moov"))) {
+        const tailStart = Math.max(0, size - TAIL_RANGE_BYTES);
+        const tailBuf = tailStart === 0 ? headBuf : await readObjectBytes(bucket, objectKey, `bytes=${tailStart}-${size - 1}`);
+        if (!tailBuf.includes(Buffer.from("moov"))) {
+          throw new OrderError(422, "Unsupported or corrupted video file. Upload a valid MP4 or WebM video.");
+        }
+      }
+    }
+    return { objectKey, detected, sizeBytes: size };
   } catch (error) {
-    await deleteFromS3(key).catch(() => {});
+    await deleteFromS3(objectKey).catch(() => {});
     throw error;
   }
+}
+
+// src/modules/seller/services/seller.media.presign.ts
+async function presignSellerMedia(sellerId, input) {
+  await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId, false);
+  });
+  const [preCount] = await db2.select({ total: count() }).from(seller_media).where(eq(seller_media.sellerId, sellerId));
+  if (Number(preCount?.total ?? 0) >= MAX_SELLER_MEDIA) {
+    throw new OrderError(422, `You can upload at most ${MAX_SELLER_MEDIA} stall photos and videos combined.`);
+  }
+  const target = resolvePresignMediaTarget({
+    contentType: input.contentType,
+    fileName: input.fileName,
+    sizeBytes: input.sizeBytes,
+    maxImageBytes: MAX_SELLER_IMAGE_BYTES,
+    maxVideoBytes: MAX_SELLER_VIDEO_BYTES
+  });
+  const key = `seller-media/${sellerId}/${crypto.randomUUID()}.${target.ext}`;
+  return createPrivatePresignedUpload({ key, contentType: target.contentType });
+}
+
+// src/modules/seller/services/seller.media.complete.ts
+async function completeSellerMedia(sellerId, input) {
+  const verified = await verifyPrivateUploadedMedia({
+    key: input.objectKey,
+    expectedPrefix: `seller-media/${sellerId}/`,
+    mimeType: input.contentType,
+    maxImageBytes: MAX_SELLER_IMAGE_BYTES,
+    maxVideoBytes: MAX_SELLER_VIDEO_BYTES
+  });
+  return saveSellerMediaRecord({
+    sellerId,
+    key: verified.objectKey,
+    mediaType: verified.detected.mediaType,
+    contentType: verified.detected.contentType,
+    sizeBytes: verified.sizeBytes
+  });
 }
 
 // src/modules/seller/services/seller.media.delete.ts
@@ -181152,7 +181422,19 @@ var sellerMediaRoute = new Elysia().use(sessionAuth).get("/media", async ({ sess
   } catch (error) {
     return mediaFailure(error, status, "Failed to upload stall media");
   }
-}, { role: ["seller", "buyer"], body: sellerMediaUploadModel }).delete("/media/:id", async ({ session, params, status }) => {
+}, { role: ["seller", "buyer"], body: sellerMediaUploadModel }).post("/media/presign", async ({ session, body, status }) => {
+  try {
+    return await presignSellerMedia(session.userId, body);
+  } catch (error) {
+    return mediaFailure(error, status, "Failed to prepare stall upload");
+  }
+}, { role: ["seller", "buyer"], body: sellerMediaPresignModel }).post("/media/complete", async ({ session, body, status }) => {
+  try {
+    return status(201, await completeSellerMedia(session.userId, body));
+  } catch (error) {
+    return mediaFailure(error, status, "Failed to save stall media");
+  }
+}, { role: ["seller", "buyer"], body: sellerMediaCompleteModel }).delete("/media/:id", async ({ session, params, status }) => {
   try {
     return await deleteSellerMedia(session.userId, params.id);
   } catch (error) {
@@ -183149,6 +183431,53 @@ async function listSellerProductMedia(sellerId, productId) {
   };
 }
 
+// src/modules/seller/services/seller.product.media.save.ts
+async function saveSellerProductMediaRecord(params) {
+  try {
+    const result = await db2.transaction(async (tx) => {
+      await requireVerifiedSeller(tx, params.sellerId);
+      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${params.productId}), 5)`);
+      const [product] = await tx.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, params.productId), eq(sellers_product.userId, params.sellerId))).limit(1);
+      if (!product)
+        throw new OrderError(404, "Product not found");
+      const [current] = await tx.select({ total: count() }).from(listing_media).where(eq(listing_media.productId, params.productId));
+      const existingCount = Number(current?.total ?? 0);
+      if (existingCount >= MAX_LISTING_MEDIA) {
+        throw new OrderError(422, `You can upload at most ${MAX_LISTING_MEDIA} listing photos and videos combined.`);
+      }
+      const [created] = await tx.insert(listing_media).values({
+        productId: params.productId,
+        sellerId: params.sellerId,
+        mediaType: params.mediaType,
+        objectKey: params.key,
+        contentType: params.contentType,
+        sizeBytes: params.sizeBytes,
+        sortOrder: existingCount
+      }).returning();
+      if (!created)
+        throw new Error("Failed to save listing media");
+      return { created, totalCount: existingCount + 1 };
+    });
+    const displayUrl = await createPrivateDownloadUrl(result.created.objectKey, 3600).catch(() => null);
+    return {
+      item: {
+        id: result.created.id,
+        mediaType: result.created.mediaType,
+        contentType: result.created.contentType,
+        sizeBytes: result.created.sizeBytes,
+        sortOrder: result.created.sortOrder,
+        displayUrl,
+        createdAt: result.created.createdAt.toISOString()
+      },
+      count: result.totalCount,
+      maxCount: MAX_LISTING_MEDIA
+    };
+  } catch (error) {
+    await deleteFromS3(params.key).catch(() => {});
+    throw error;
+  }
+}
+
 // src/modules/seller/services/seller.product.media.upload.ts
 async function uploadSellerProductMedia(sellerId, productId, file) {
   if (!file || file.size <= 0) {
@@ -183177,49 +183506,73 @@ async function uploadSellerProductMedia(sellerId, productId, file) {
   }
   const key = `listing-media/${sellerId}/${crypto.randomUUID()}.${detected.ext}`;
   await uploadPrivateObject({ buffer, key, contentType: detected.contentType });
-  try {
-    const result = await db2.transaction(async (tx) => {
-      await requireVerifiedSeller(tx, sellerId);
-      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${productId}), 5)`);
-      const [product] = await tx.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, productId), eq(sellers_product.userId, sellerId))).limit(1);
-      if (!product)
-        throw new OrderError(404, "Product not found");
-      const [current] = await tx.select({ total: count() }).from(listing_media).where(eq(listing_media.productId, productId));
-      const existingCount = Number(current?.total ?? 0);
-      if (existingCount >= MAX_LISTING_MEDIA) {
-        throw new OrderError(422, `You can upload at most ${MAX_LISTING_MEDIA} listing photos and videos combined.`);
-      }
-      const [created] = await tx.insert(listing_media).values({
-        productId,
-        sellerId,
-        mediaType: detected.mediaType,
-        objectKey: key,
-        contentType: detected.contentType,
-        sizeBytes: buffer.length,
-        sortOrder: existingCount
-      }).returning();
-      if (!created)
-        throw new Error("Failed to save listing media");
-      return { created, totalCount: existingCount + 1 };
-    });
-    const displayUrl = await createPrivateDownloadUrl(result.created.objectKey, 3600).catch(() => null);
-    return {
-      item: {
-        id: result.created.id,
-        mediaType: result.created.mediaType,
-        contentType: result.created.contentType,
-        sizeBytes: result.created.sizeBytes,
-        sortOrder: result.created.sortOrder,
-        displayUrl,
-        createdAt: result.created.createdAt.toISOString()
-      },
-      count: result.totalCount,
-      maxCount: MAX_LISTING_MEDIA
-    };
-  } catch (error) {
-    await deleteFromS3(key).catch(() => {});
-    throw error;
+  return saveSellerProductMediaRecord({
+    sellerId,
+    productId,
+    key,
+    mediaType: detected.mediaType,
+    contentType: detected.contentType,
+    sizeBytes: buffer.length
+  });
+}
+
+// src/modules/seller/services/seller.product.media.presign.ts
+async function presignSellerProductMedia(sellerId, input, productId) {
+  await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+    if (!productId)
+      return;
+    const [owned] = await tx.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, productId), eq(sellers_product.userId, sellerId))).limit(1);
+    if (!owned)
+      throw new OrderError(404, "Product not found");
+  });
+  if (productId) {
+    const [preCount] = await db2.select({ total: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+    if (Number(preCount?.total ?? 0) >= MAX_LISTING_MEDIA) {
+      throw new OrderError(422, `You can upload at most ${MAX_LISTING_MEDIA} listing photos and videos combined.`);
+    }
   }
+  const target = resolvePresignMediaTarget({
+    contentType: input.contentType,
+    fileName: input.fileName,
+    sizeBytes: input.sizeBytes,
+    maxImageBytes: MAX_LISTING_IMAGE_BYTES,
+    maxVideoBytes: MAX_LISTING_VIDEO_BYTES
+  });
+  const key = `listing-media/${sellerId}/${crypto.randomUUID()}.${target.ext}`;
+  return createPrivatePresignedUpload({ key, contentType: target.contentType });
+}
+
+// src/modules/seller/services/seller.product.media.complete.ts
+async function completeSellerProductMedia(sellerId, input, productId) {
+  await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+  });
+  const verified = await verifyPrivateUploadedMedia({
+    key: input.objectKey,
+    expectedPrefix: `listing-media/${sellerId}/`,
+    mimeType: input.contentType,
+    maxImageBytes: MAX_LISTING_IMAGE_BYTES,
+    maxVideoBytes: MAX_LISTING_VIDEO_BYTES
+  });
+  if (!productId) {
+    const displayUrl = await createPrivateDownloadUrl(verified.objectKey, 3600).catch(() => null);
+    return {
+      objectKey: verified.objectKey,
+      mediaType: verified.detected.mediaType,
+      contentType: verified.detected.contentType,
+      sizeBytes: verified.sizeBytes,
+      displayUrl
+    };
+  }
+  return saveSellerProductMediaRecord({
+    sellerId,
+    productId,
+    key: verified.objectKey,
+    mediaType: verified.detected.mediaType,
+    contentType: verified.detected.contentType,
+    sizeBytes: verified.sizeBytes
+  });
 }
 
 // src/modules/seller/services/seller.product.media.reorder.ts
@@ -183279,7 +183632,19 @@ var sellerProductMediaRoute = new Elysia().use(sessionAuth).post("/product-media
   } catch (error) {
     return mediaFailure2(error, status, "Failed to upload product media");
   }
-}, { role: ["seller"], body: sellerProductMediaUploadModel }).get("/products/:id/media", async ({ session, params, status }) => {
+}, { role: ["seller"], body: sellerProductMediaUploadModel }).post("/product-media/presign", async ({ session, body, status }) => {
+  try {
+    return await presignSellerProductMedia(session.userId, body);
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to prepare product media upload");
+  }
+}, { role: ["seller"], body: sellerProductMediaPresignModel }).post("/product-media/complete", async ({ session, body, status }) => {
+  try {
+    return status(201, await completeSellerProductMedia(session.userId, body));
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to save product media");
+  }
+}, { role: ["seller"], body: sellerProductMediaCompleteModel }).get("/products/:id/media", async ({ session, params, status }) => {
   try {
     return await listSellerProductMedia(session.userId, params.id);
   } catch (error) {
@@ -183291,7 +183656,19 @@ var sellerProductMediaRoute = new Elysia().use(sessionAuth).post("/product-media
   } catch (error) {
     return mediaFailure2(error, status, "Failed to upload listing media");
   }
-}, { role: ["seller"], params: sellerProductMediaParams, body: sellerProductMediaUploadModel }).patch("/products/:id/media/reorder", async ({ session, params, body, status }) => {
+}, { role: ["seller"], params: sellerProductMediaParams, body: sellerProductMediaUploadModel }).post("/products/:id/media/presign", async ({ session, params, body, status }) => {
+  try {
+    return await presignSellerProductMedia(session.userId, body, params.id);
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to prepare listing media upload");
+  }
+}, { role: ["seller"], params: sellerProductMediaParams, body: sellerProductMediaPresignModel }).post("/products/:id/media/complete", async ({ session, params, body, status }) => {
+  try {
+    return status(201, await completeSellerProductMedia(session.userId, body, params.id));
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to save listing media");
+  }
+}, { role: ["seller"], params: sellerProductMediaParams, body: sellerProductMediaCompleteModel }).patch("/products/:id/media/reorder", async ({ session, params, body, status }) => {
   try {
     return await reorderSellerProductMedia(session.userId, params.id, body.mediaIds);
   } catch (error) {
@@ -184496,7 +184873,8 @@ async function getSellerProductShare(sellerId, productId) {
       shareUrl = new URL(path, baseUrl).toString();
     } catch {}
   }
-  const imageUrl = product.imagUrl ? await getProductImageDisplayUrl(product.imagUrl, sellerId) : null;
+  const mediaMap = await readListingMediaMap([product.id]);
+  const imageUrl = await resolvePrimaryListingImage(mediaMap.get(product.id) ?? [], product.imagUrl, sellerId);
   const price = product.productPrice ? ` for PHP ${Number(product.productPrice).toFixed(2)}` : "";
   return {
     productId: product.id,
@@ -184701,8 +185079,11 @@ async function queueSellerVisibilityBoost(sellerId, productId, options = {}) {
     if (!product.isActive || !product.isMarketable || Number(product.productQty ?? 0) <= 0) {
       throw new OrderError(409, "This listing is not available to boost");
     }
-    if (!product.imagUrl)
-      throw new OrderError(409, "Add a product photo before boosting visibility");
+    if (!product.imagUrl) {
+      const [{ mediaCount }] = await tx.select({ mediaCount: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+      if (Number(mediaCount ?? 0) === 0)
+        throw new OrderError(409, "Add a product photo or video before boosting visibility");
+    }
     const [cycle] = await tx.select({ id: listing_cycles.id }).from(listing_cycles).where(and(eq(listing_cycles.productId, productId), lte(listing_cycles.startedAt, now))).orderBy(desc(listing_cycles.startedAt)).limit(1);
     if (!cycle)
       throw new OrderError(409, "This listing cycle is not ready to boost");
@@ -184853,7 +185234,7 @@ function readPriceDropRule(boost, dropsOn, now) {
   };
 }
 async function readSellerVisibilityBoost(sellerId, productId) {
-  return db2.transaction(async (tx) => {
+  const data = await db2.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId);
     const now = new Date;
     const [product] = await tx.select({
@@ -184940,6 +185321,14 @@ async function readSellerVisibilityBoost(sellerId, productId) {
       boost: boost ? { ...boost, errorMessage: errorMessage(boost.status), progress, channels } : null
     };
   });
+  const mediaMap = await readListingMediaMap([data.product.id]);
+  const media = mediaMap.get(data.product.id) ?? [];
+  const primaryImage = await resolvePrimaryListingImage(media, data.product.imageUrl, sellerId);
+  return {
+    ...data,
+    product: { ...data.product, imageUrl: primaryImage, media },
+    boost: data.boost ? { ...data.boost, imageUrl: primaryImage } : null
+  };
 }
 
 // src/modules/seller/services/seller.visibility-boost.history.list.ts
@@ -184947,7 +185336,7 @@ function errorMessage2(status) {
   return status === "failed" ? "We could not send this boost. You can try again." : null;
 }
 async function listSellerVisibilityBoostHistory(sellerId, limit = 20, cursor) {
-  return db2.transaction(async (tx) => {
+  const result = await db2.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId);
     let before;
     if (cursor) {
@@ -184991,6 +185380,12 @@ async function listSellerVisibilityBoostHistory(sellerId, limit = 20, cursor) {
       total: items.length
     };
   });
+  const mediaMap = await readListingMediaMap([...new Set(result.items.map((item) => item.productId))]);
+  const items = await Promise.all(result.items.map(async (item) => ({
+    ...item,
+    imageUrl: await resolvePrimaryListingImage(mediaMap.get(item.productId) ?? [], item.imageUrl, sellerId)
+  })));
+  return { ...result, items };
 }
 
 // src/modules/seller/services/seller.visibility-boost.prompts.list.ts
@@ -185269,7 +185664,7 @@ async function setSellerPriceReductionEnabled(sellerId, productId, enabled, setu
 
 // src/modules/seller/services/seller.price-reduction.running.list.ts
 async function listSellerRunningPriceDrops(sellerId) {
-  return db2.transaction(async (tx) => {
+  const rawItems = await db2.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId);
     const rows = await tx.select({
       boostId: seller_visibility_boosts.id,
@@ -185298,8 +185693,14 @@ async function listSellerRunningPriceDrops(sellerId) {
         waitUntil: now.waitUntil
       });
     }
-    return { items };
+    return items;
   });
+  const mediaMap = await readListingMediaMap([...new Set(rawItems.map((item) => item.productId))]);
+  const items = await Promise.all(rawItems.map(async (item) => ({
+    ...item,
+    imageUrl: await resolvePrimaryListingImage(mediaMap.get(item.productId) ?? [], item.imageUrl, sellerId)
+  })));
+  return { items };
 }
 
 // src/jobs/deliver-seller-boost-follow-ups.ts
@@ -191422,13 +191823,14 @@ async function listMarketplaceDeals(limit) {
   const candidates = await loadEligibleVisibilityCandidates(evaluatedAt);
   if (!candidates.length)
     return { products: [], evaluatedAt: evaluatedAt.toISOString() };
-  const ranking = rankVisibilityCandidates(candidates.map((candidate) => ({
+  const ranking = rankStallAndMarketCandidates(candidates.map((candidate) => ({
     id: candidate.cycleId,
+    sellerId: candidate.sellerId,
     publishedAt: candidate.publishedAt,
     criteria: candidate.criteria
   })));
   const productIdByCycle = new Map(candidates.map((candidate) => [candidate.cycleId, candidate.productId]));
-  const scoreByProduct = new Map(ranking.results.map((result) => [productIdByCycle.get(result.id), result.score]));
+  const scoreByProduct = new Map(ranking.results.map((result) => [productIdByCycle.get(result.id), result.marketplaceScore]));
   const orderedProductIds = ranking.results.map((result) => productIdByCycle.get(result.id));
   const rows = orderedProductIds.length ? await db2.select({
     id: sellers_product.id,
@@ -191746,6 +192148,7 @@ function rankMarketplaceProductsWithAHP(rows, evaluatedAt, cursor) {
       return [];
     return [{
       id: row.id,
+      sellerId: row.sellerId,
       criteria: createVisibilityCriteria({
         ageHours: (evaluatedAt.getTime() - publishedAt.getTime()) / (60 * 60 * 1000),
         basePrice: row.basePrice == null ? null : Number(row.basePrice),
@@ -191755,11 +192158,11 @@ function rankMarketplaceProductsWithAHP(rows, evaluatedAt, cursor) {
       })
     }];
   });
-  const ranking = rankVisibilityCandidates(alternatives.map((alternative) => ({
+  const ranking = rankStallAndMarketCandidates(alternatives.map((alternative) => ({
     ...alternative,
     publishedAt: rows.find((row) => row.id === alternative.id)?.publishedAt ?? evaluatedAt
   })));
-  const scores = new Map(ranking.results.map((result) => [result.id, result.score]));
+  const scores = new Map(ranking.results.map((result) => [result.id, result.marketplaceScore]));
   const orderedRows = [...rows].sort((left, right) => {
     const leftScore = scores.get(left.id) ?? null;
     const rightScore = scores.get(right.id) ?? null;

@@ -26,6 +26,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
+        "android.permission.CAMERA",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.POST_NOTIFICATIONS"
@@ -38,6 +39,21 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Agrivive requires camera access to scan buyer pickup QR passes.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Agrivive requires access to your photo library to upload stall and produce photos.",
+          "cameraPermission": "Agrivive requires camera access to take stall and produce photos.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {

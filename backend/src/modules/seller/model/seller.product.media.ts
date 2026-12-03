@@ -26,3 +26,17 @@ export const stagedListingMediaItem = t.Object({
 });
 
 export type StagedListingMediaItem = typeof stagedListingMediaItem.static;
+
+export const sellerProductMediaPresignModel = t.Object({
+  contentType: t.String({ minLength: 3, maxLength: 120 }),
+  fileName: t.Optional(t.String({ maxLength: 255 })),
+  sizeBytes: t.Integer({ minimum: 1, maximum: MAX_LISTING_VIDEO_BYTES }),
+});
+
+export const sellerProductMediaCompleteModel = t.Object({
+  objectKey: t.String({ minLength: 10, maxLength: 500 }),
+  contentType: t.Optional(t.String({ minLength: 3, maxLength: 120 })),
+});
+
+export type SellerProductMediaPresignInput = typeof sellerProductMediaPresignModel.static;
+export type SellerProductMediaCompleteInput = typeof sellerProductMediaCompleteModel.static;
