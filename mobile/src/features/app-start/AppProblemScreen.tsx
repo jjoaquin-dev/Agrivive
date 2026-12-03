@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Clock, CloudOff, LogOut, ShieldAlert, WifiOff } from "lucide-react-native";
+import { Clock, CloudOff, Globe, LogOut, ShieldAlert, WifiOff } from "lucide-react-native";
 import { ButtonComponent } from "../../components/ButtonComponent";
 import { ConfirmDialogComponent } from "../../components/ConfirmDialogComponent";
 import { AuthTextLink } from "../auth/components/AuthTextLink";
@@ -17,8 +17,14 @@ interface AppProblemScreenProps {
   onLogOut: () => void;
 }
 
-/** One calm screen for every way the app can fail to start. Each one says what happened and offers the next step (Visibility of System Status, Nielsen). */
-export const AppProblemScreen: React.FC<AppProblemScreenProps> = ({ problem, email, retrying, onRetry, onRestore, onLogOut }) => {
+export const AppProblemScreen: React.FC<AppProblemScreenProps> = ({
+  problem,
+  email,
+  retrying,
+  onRetry,
+  onRestore,
+  onLogOut,
+}) => {
   const [confirmLogOut, setConfirmLogOut] = useState(false);
   const view = describe(problem);
 
@@ -29,14 +35,20 @@ export const AppProblemScreen: React.FC<AppProblemScreenProps> = ({ problem, ema
         <Text style={styles.title}>{view.title}</Text>
         <Text style={styles.body}>{view.body}</Text>
         {problem.kind === "paused" && problem.backIn ? (
-          <View style={styles.pill}><Text style={styles.pillText}>{`Back in ${problem.backIn}`}</Text></View>
+          <View style={styles.pill}>
+            <Text style={styles.pillText}>{`Back in ${problem.backIn}`}</Text>
+          </View>
         ) : null}
-        {problem.kind === "blocked" ? (
+        {problem.kind === "web_only" ? (
+          <ButtonComponent title="Sign Out" onPress={onLogOut} style={styles.button} />
+        ) : problem.kind === "blocked" && problem.recoverable ? (
           <ButtonComponent title="Restore Account" onPress={onRestore} style={styles.button} />
         ) : (
           <ButtonComponent title="Try Again" onPress={onRetry} loading={retrying} style={styles.button} />
         )}
-        <AuthTextLink label="Sign Out" onPress={() => setConfirmLogOut(true)} />
+        {problem.kind !== "web_only" ? (
+          <AuthTextLink label="Sign Out" onPress={() => setConfirmLogOut(true)} />
+        ) : null}
       </View>
       {email ? <Text style={styles.footer}>{`Signed in as ${maskEmail(email)}`}</Text> : null}
       <ConfirmDialogComponent
@@ -47,7 +59,10 @@ export const AppProblemScreen: React.FC<AppProblemScreenProps> = ({ problem, ema
         cancelLabel="Cancel"
         confirmLabel="Sign Out"
         onCancel={() => setConfirmLogOut(false)}
-        onConfirm={() => { setConfirmLogOut(false); onLogOut(); }}
+        onConfirm={() => {
+          setConfirmLogOut(false);
+          onLogOut();
+        }}
       />
     </View>
   );
@@ -59,10 +74,12 @@ function describe(problem: StartProblem) {
       return { Icon: WifiOff, color: colors.textMuted, title: "No Internet", body: "Check your mobile data or Wi-Fi, then try again." };
     case "server":
       return { Icon: CloudOff, color: colors.terracotta, title: "Agrivive Isn't Responding", body: "This is on our side. Try again in a minute." };
+    case "web_only":
+      return { Icon: Globe, color: colors.primary, title: "Website Account Only", body: problem.reason };
     case "paused":
       return { Icon: Clock, color: colors.warning, title: "Your Account Is Paused", body: problem.reason };
     case "blocked":
-      return { Icon: ShieldAlert, color: colors.error, title: "Your Account Is Blocked", body: problem.reason };
+      return { Icon: ShieldAlert, color: colors.error, title: "Your Account Is Restricted", body: problem.reason };
   }
 }
 

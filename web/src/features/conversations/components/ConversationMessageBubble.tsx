@@ -11,109 +11,93 @@ function formatMessageTime(value: string) {
 
 function parseMessageContent(text: string) {
   const match = text.match(/(https?:\/\/[^\s]+?\.(?:png|jpg|jpeg|webp|gif)(?:\?[^\s]*)?)/i);
-  if (!match) {
-    return { text, imageUrl: null };
-  }
+  if (!match) return { text, imageUrl: null };
   const imageUrl = match[1];
-  const remainingText = text.replace(imageUrl, "").trim();
-  return { text: remainingText, imageUrl };
+  return { text: text.replace(imageUrl, "").trim(), imageUrl };
 }
 
 export function ConversationMessageBubble({
   item,
   isMine,
   sellerImage,
-  sellerName,
+  isFirstInGroup = true,
+  isLastInGroup = true,
 }: {
   item: ConversationMessage;
   isMine: boolean;
   sellerImage: string | null;
   sellerName?: string;
+  isFirstInGroup?: boolean;
+  isLastInGroup?: boolean;
 }) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const { text, imageUrl } = parseMessageContent(item.body);
 
-  // Special card style if message contains stall gallery
-  const isGalleryCard = item.body.includes("STALL PRODUCT GALLERY");
-
   return (
-    <div className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
-      <div className={`flex max-w-[min(85%,500px)] gap-2.5 ${isMine ? "flex-row-reverse" : "flex-row"}`}>
-        {!isMine && (
-          <div className="mt-1 size-7 shrink-0 overflow-hidden rounded-full ring-1 ring-neutral-200">
-            {sellerImage && !avatarFailed ? (
-              <img
-                src={sellerImage}
-                alt=""
-                className="size-full object-cover"
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <div className="flex size-full items-center justify-center bg-agrivive-mist text-xs font-bold text-agrivive-primary">
-                <Store className="size-3.5" />
-              </div>
-            )}
-          </div>
-        )}
-
-        {isGalleryCard ? (
-          <div className="w-full rounded-2xl bg-[#386018] p-3 text-white shadow-sm">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-white/90">
-              <span>Stall Product Gallery</span>
-              <span className="text-xs text-white/75">3 Items</span>
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div className="h-20 overflow-hidden rounded-xl bg-black/20">
-                {imageUrl && <img src={imageUrl} alt="" className="size-full object-cover" />}
-              </div>
-              <div className="h-20 overflow-hidden rounded-xl bg-black/20">
-                {imageUrl && <img src={imageUrl} alt="" className="size-full object-cover" />}
-              </div>
-              <div className="relative flex h-20 items-center justify-center overflow-hidden rounded-xl bg-black/40 text-sm font-bold text-white">
-                <span>+1</span>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div
-            className={`rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-sm ${
-              isMine
-                ? "rounded-br-xs bg-agrivive-primary text-white"
-                : "rounded-bl-xs border border-[#ECEEE4] bg-white text-agrivive-forest"
-            }`}
-          >
-            {imageUrl && (
-              <div className="mb-2 min-h-[140px] min-w-[200px] overflow-hidden rounded-xl bg-black/5">
-                {!imageFailed ? (
-                  <a href={imageUrl} target="_blank" rel="noopener noreferrer" className="group relative block">
-                    <img
-                      src={imageUrl}
-                      alt="Produce attachment"
-                      className="max-h-60 w-full rounded-xl object-cover transition-opacity hover:opacity-90"
-                      onError={() => setImageFailed(true)}
-                    />
-                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-black/60 px-1.5 py-0.5 text-xs text-white backdrop-blur-xs">
-                      <ExternalLink className="size-2.5" /> Full size
-                    </span>
-                  </a>
+    <div className={`flex flex-col ${isMine ? "items-end" : "items-start"} ${isFirstInGroup ? "mt-3.5" : "mt-1"}`}>
+      <div className={`flex max-w-[min(84%,520px)] items-end gap-2 ${isMine ? "flex-row-reverse" : "flex-row"}`}>
+        {!isMine ? (
+          <div className="size-7 shrink-0">
+            {isFirstInGroup ? (
+              <div className="size-7 overflow-hidden rounded-full border border-agrivive-border bg-agrivive-mist">
+                {sellerImage && !avatarFailed ? (
+                  <img
+                    src={sellerImage}
+                    alt=""
+                    className="size-full object-cover"
+                    onError={() => setAvatarFailed(true)}
+                  />
                 ) : (
-                  <div className="flex h-28 flex-col items-center justify-center gap-1 text-xs text-neutral-400">
-                    <ImageOff className="size-4" />
-                    <span>Could not load image</span>
+                  <div className="flex size-full items-center justify-center text-agrivive-primary">
+                    <Store className="size-3.5" aria-hidden="true" />
                   </div>
                 )}
               </div>
-            )}
-            {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
+            ) : null}
           </div>
-        )}
+        ) : null}
+
+        <div
+          className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+            isMine
+              ? `bg-agrivive-primary text-white ${isLastInGroup ? "rounded-br-sm" : ""}`
+              : `border border-agrivive-border bg-white text-agrivive-text shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${isLastInGroup ? "rounded-bl-sm" : ""}`
+          }`}
+        >
+          {imageUrl ? (
+            <div className="mb-1.5 min-h-[140px] min-w-[200px] overflow-hidden rounded-xl bg-black/5">
+              {!imageFailed ? (
+                <a href={imageUrl} target="_blank" rel="noopener noreferrer" className="group relative block">
+                  <img
+                    src={imageUrl}
+                    alt="Chat photo attachment"
+                    className="max-h-60 w-full rounded-xl object-cover transition-opacity group-hover:opacity-90"
+                    onError={() => setImageFailed(true)}
+                  />
+                  <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-xs font-medium text-white">
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                    <span>Open</span>
+                  </span>
+                </a>
+              ) : (
+                <div className="flex h-28 flex-col items-center justify-center gap-1 text-xs text-agrivive-muted">
+                  <ImageOff className="size-4" aria-hidden="true" />
+                  <span>Could not load image</span>
+                </div>
+              )}
+            </div>
+          ) : null}
+          {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
+        </div>
       </div>
 
-      <div className={`mt-1 flex items-center gap-1 px-1 text-xs text-agrivive-gray ${isMine ? "justify-end" : "justify-start ml-9"}`}>
-        <span>{formatMessageTime(item.createdAt)}</span>
-        {isMine ? <CheckCheck className="size-3 text-agrivive-primary" aria-label="Delivered" /> : null}
-      </div>
+      {isLastInGroup ? (
+        <div className={`mt-1 flex items-center gap-1 px-1 text-[11px] text-agrivive-muted ${isMine ? "justify-end" : "ml-9 justify-start"}`}>
+          <span>{formatMessageTime(item.createdAt)}</span>
+          {isMine ? <CheckCheck className="size-3 text-agrivive-primary" aria-label="Sent" /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

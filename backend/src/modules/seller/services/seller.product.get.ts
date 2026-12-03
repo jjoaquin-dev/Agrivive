@@ -3,7 +3,7 @@ import { db } from "../../../db";
 import { sellers_product } from "../../../db/schema";
 import { OrderError } from "../../../utils/order-types";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
-import { getProductImageDisplayUrl } from "../../../utils/product-image";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { readSellerProductPriceDrop } from "./seller.product.price-reduction";
 
 export async function getSellerProduct(sellerId: string, productId: string) {
@@ -16,5 +16,11 @@ export async function getSellerProduct(sellerId: string, productId: string) {
     if (!product) throw new OrderError(404, "Product not found");
     return product;
   });
-  return { ...product, displayImageUrl: await getProductImageDisplayUrl(product.imagUrl, sellerId) };
+  const mediaMap = await readListingMediaMap([product.id]);
+  const media = mediaMap.get(product.id) ?? [];
+  return {
+    ...product,
+    displayImageUrl: await resolvePrimaryListingImage(media, product.imagUrl, sellerId),
+    media,
+  };
 }

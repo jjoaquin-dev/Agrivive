@@ -2,7 +2,6 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { colors, fonts, radii, spacing } from "../../../theme";
 import type { MessagesTabFilter } from "../hooks/useConversationFilters";
-import { surface } from "../../../theme/surface";
 
 interface MessagesChipRowProps {
   activeTab: MessagesTabFilter;
@@ -22,10 +21,10 @@ export function MessagesChipRow({
 }: MessagesChipRowProps) {
   const allTabs: { key: MessagesTabFilter; label: string }[] = [
     { key: "all", label: "All" },
-    { key: "unread", label: unreadCount > 0 ? `Unread ${unreadCount}` : "Unread" },
+    { key: "unread", label: unreadCount > 0 ? `Unread (${unreadCount})` : "Unread" },
     { key: "produce", label: "Produce" },
-    { key: "reservations", label: "Reservations" },
-    { key: "questions", label: openCount > 0 ? `Questions ${openCount}` : "Questions" },
+    { key: "reservations", label: "Orders" },
+    { key: "questions", label: openCount > 0 ? `Questions (${openCount})` : "Questions" },
     { key: "archived", label: "Archived" },
   ];
   const tabs = allTabs.filter((tab) => tab.key === "all" || tab.key === "archived" || tab.key === activeTab || available[tab.key] !== false);
@@ -46,7 +45,7 @@ export function MessagesChipRow({
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-            style={[styles.chip, selected && styles.chipActive]}
+            style={({ pressed }) => [styles.chip, selected && styles.chipActive, pressed && !selected && styles.chipPressed]}
           >
             <Text style={[styles.chipText, selected && styles.chipTextActive]}>
               {tab.label}
@@ -61,7 +60,9 @@ export function MessagesChipRow({
 const styles = StyleSheet.create({
   scroll: {
     flexGrow: 0,
-    backgroundColor: surface.page,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   container: {
     paddingHorizontal: spacing.base,
@@ -73,23 +74,26 @@ const styles = StyleSheet.create({
     height: 38,
     paddingHorizontal: spacing.base,
     borderRadius: radii.full,
-    backgroundColor: surface.card,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "#E5E2DA",
     alignItems: "center",
     justifyContent: "center",
   },
+  chipPressed: {
+    backgroundColor: colors.surfaceMuted,
+  },
   chipActive: {
-    backgroundColor: colors.primaryLight,
+    backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
   chipText: {
     fontFamily: fonts.body.medium,
-    fontSize: 14,
+    fontSize: 13,
     color: colors.textMuted,
   },
   chipTextActive: {
     fontFamily: fonts.body.semiBold,
-    color: colors.primaryPressed,
+    color: colors.white,
   },
 });

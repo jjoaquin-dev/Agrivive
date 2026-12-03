@@ -7,6 +7,7 @@ import { sellerProfileReadRoute } from "./index/seller.profile.read";
 import { sellerProfileUpdateRoute } from "./index/seller.profile.update";
 import { sellerProfileDeleteRoute } from "./index/seller.profile.delete";
 import { sellerProfileAvatarRoute } from "./index/seller.profile.avatar";
+import { sellerMediaRoute } from "./index/seller.media";
 import { sellerProductsRoute } from "./index/seller.products";
 import { sellerProductGetRoute } from "./index/seller.product.get";
 import { sellerProductArchiveRoute } from "./index/seller.product.archive";
@@ -19,6 +20,7 @@ import { sellerReportRoute } from "./index/seller.order.report";
 import { sellerTrustRoute } from "./index/seller.trust";
 import { sellerSetupRoute } from "./index/seller.setup";
 import { sellerProductImageRoute } from "./index/seller.product.image";
+import { sellerProductMediaRoute } from "./index/seller.product.media";
 import { sellerStockAdjustmentListRoute } from "./index/seller.stock-adjustment.list";
 import { sellerNotificationsRoute } from "./index/seller.notifications";
 import { sellerNotificationSettingsRoute } from "./index/seller.notification-settings";
@@ -31,15 +33,17 @@ import { sellerVisibilityBoostRoute } from "./index/seller.visibility-boost";
 import { sellerPriceReductionRoute } from "./index/seller.price-reduction";
 import { sellerAutoPostRoute } from "./index/seller.auto-post";
 
-export const sellerRoute = new Elysia({ prefix: "/seller" })
+export const sellerRoute: Elysia<"/seller"> = new Elysia({ prefix: "/seller" })
 
   //routes
   .use(sellerSetupRoute)
   .use(sellerProfileCreateRoute)
   .use(sellerProfileAvatarRoute)
+  .use(sellerMediaRoute)
   .use(sellerProductCreateRoute)
   .use(sellerVegetableCatalogRoute)
   .use(sellerProductImageRoute)
+  .use(sellerProductMediaRoute)
   .use(sellerStockAdjustmentListRoute)
   .use(sellerWeightedVisiblityRoute)
   .use(sellerOrdersRoute)
@@ -64,4 +68,4 @@ export const sellerRoute = new Elysia({ prefix: "/seller" })
   .use(sellerPriceReductionRoute)
   .use(sellerAutoPostRoute)
   .use(sellerAnalyticsRoute)
-  .use(sellerAdvisoriesRoute);
+  .use(sellerAdvisoriesRoute) as unknown as Elysia<"/seller">;

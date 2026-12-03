@@ -44,23 +44,28 @@ export function InteractiveSellerMap({
       await import("leaflet.markercluster");
       if (cancelled || !mapElementRef.current) return;
       const L = (leafletModule as unknown as { default?: typeof leafletModule }).default ?? leafletModule;
-      const leafletWithClusters = L as typeof L & {
-        markerClusterGroup: (options?: Record<string, unknown>) => LayerGroup;
-      };
+      const leafletWithClusters = L as typeof L & { markerClusterGroup: (options?: Record<string, unknown>) => LayerGroup };
       map = L.map(mapElementRef.current, { zoomControl: true, scrollWheelZoom: false }).setView([7.0731, 125.6128], 12);
       L.tileLayer(OPEN_STREET_MAP_TILE_URL, { attribution: OPEN_STREET_MAP_ATTRIBUTION, maxZoom: 19 }).addTo(map);
-      clusterRef.current = leafletWithClusters.markerClusterGroup({
-        showCoverageOnHover: false, maxClusterRadius: 48, spiderfyOnMaxZoom: true,
-      }).addTo(map);
+      clusterRef.current = leafletWithClusters.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 48, spiderfyOnMaxZoom: true }).addTo(map);
       mapRef.current = map;
       leafletRef.current = L;
       map.invalidateSize();
+      rafId = window.requestAnimationFrame(() => { if (!cancelled) map?.invalidateSize(); });
+      if (typeof ResizeObserver !== "undefined" && mapElementRef.current) {
+        resizeObserver = new ResizeObserver(() => map?.invalidateSize());
+        resizeObserver.observe(mapElementRef.current);
+      }
       setMapReady(true);
     }
 
+    let rafId: number | null = null;
+    let resizeObserver: ResizeObserver | null = null;
     void createMap();
     return () => {
       cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
       markerRefs.current.clear();
       clusterRef.current?.clearLayers(); clusterRef.current = null;
       locationCircleRef.current?.clearLayers(); locationCircleRef.current = null;
@@ -149,12 +154,13 @@ export function InteractiveSellerMap({
     marker.openPopup();
   }, [selectedSellerId]);
 
-  const mapHeightClass = mapHeightClassName ?? (hideHeader
-    ? (expanded ? "h-[460px] w-full bg-agrivive-background" : "h-[312px] w-full bg-agrivive-background")
-    : "h-[312px] w-full bg-agrivive-background sm:h-[360px] lg:h-[420px]");
+  const defaultMapHeight = hideHeader && expanded
+    ? "h-[560px] w-full bg-agrivive-background sm:h-[640px]"
+    : "h-[460px] w-full bg-agrivive-background sm:h-[540px] lg:h-[640px]";
+  const mapHeightClass = mapHeightClassName ?? defaultMapHeight;
 
   return (
-    <div aria-label="Seller map" className="relative isolate z-0 flex h-full flex-col overflow-hidden w-full transition-all duration-300">
+    <div aria-label="Seller map" className="relative isolate z-0 flex w-full flex-col overflow-hidden transition-all duration-300">
       {!hideHeader ? (
         <div className="flex items-start justify-between gap-4 border-b border-border/70 px-4 py-3 sm:px-5">
           <div>
@@ -166,12 +172,8 @@ export function InteractiveSellerMap({
           </span>
         </div>
       ) : null}
-      <div className="relative flex-1 h-full min-h-0">
-        <div
-          ref={mapElementRef}
-          className={mapHeightClass}
-          aria-label="Interactive seller map"
-        />
+      <div className="relative flex-1 min-h-0">
+        <div ref={mapElementRef} className={mapHeightClass} aria-label="Interactive seller map" />
         {loading ? (
           <div className="pointer-events-none absolute inset-x-4 top-4 z-10 rounded-xl border border-border/60 bg-white/90 p-3 shadow-sm backdrop-blur-sm">
             <Skeleton className="h-4 w-40" />

@@ -1,6 +1,6 @@
 import React from "react";
-import { Image, Text, View } from "react-native";
-import { Clock, Package } from "lucide-react-native";
+import { Image, ScrollView, Text, View } from "react-native";
+import { Clock, Package, Video } from "lucide-react-native";
 import { colors } from "../../../theme";
 import { getProductStatus } from "../productStatus";
 import { hasActiveBoost } from "../../marketing/types";
@@ -18,6 +18,7 @@ export function ProductDetailsSummary({ product }: { product: Product }) {
   const threshold = product.lowStockThreshold != null ? parseFloat(product.lowStockThreshold as string) : null;
   const status = getProductStatus(product);
   const unit = product.scalingType === "kilo" ? "kg" : product.scalingType;
+  const mediaList = (product.media ?? []).filter((m) => Boolean(m.displayUrl));
   const imageUrl = product.displayImageUrl || product.imagUrl;
   const wasReduced = basePrice != null && basePrice > price;
   const total = Math.max(originalQty, qty);
@@ -27,16 +28,36 @@ export function ProductDetailsSummary({ product }: { product: Product }) {
 
   return (
     <>
-      <View style={styles.photoCard}>
-        {imageUrl ? (
-          <Image source={{ uri: imageUrl }} style={styles.photo} />
-        ) : (
-          <>
-            <Package size={44} color={colors.textMuted} />
-            <Text style={styles.photoEmpty}>No photo yet</Text>
-          </>
-        )}
-      </View>
+      {mediaList.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mediaStrip}>
+          {mediaList.map((item, idx) => (
+            <View key={item.id} style={[styles.photoCard, styles.mediaSlide]}>
+              {item.mediaType === "image" && item.displayUrl ? (
+                <Image source={{ uri: item.displayUrl }} style={styles.photo} />
+              ) : (
+                <View style={styles.videoPlaceholder}>
+                  <Video size={32} color={colors.primary} />
+                  <Text style={styles.photoEmpty}>Video {idx + 1}</Text>
+                </View>
+              )}
+              <View style={styles.mediaBadge}>
+                <Text style={styles.mediaBadgeText}>{idx + 1} / {mediaList.length}</Text>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={styles.photoCard}>
+          {imageUrl ? (
+            <Image source={{ uri: imageUrl }} style={styles.photo} />
+          ) : (
+            <>
+              <Package size={44} color={colors.textMuted} />
+              <Text style={styles.photoEmpty}>No photo yet</Text>
+            </>
+          )}
+        </View>
+      )}
 
       <View style={[styles.card, { marginTop: 16 }]}>
         <View style={styles.metaRow}>

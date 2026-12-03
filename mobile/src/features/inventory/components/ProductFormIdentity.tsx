@@ -1,44 +1,52 @@
 import React from "react";
 import { View } from "react-native";
-import { ProductPhotoField } from "./ProductPhotoField";
-import { VegetableCatalogPicker } from "./VegetableCatalogPicker";
-import type { VegetableCatalogItem } from "../types";
+import { ProductMediaField } from "./ProductMediaField";
+import { VegetableCatalogPicker, type VegetableIdentitySelection } from "./VegetableCatalogPicker";
+import type { ListingMediaItem, ProductCategory, StagedListingMediaItem } from "../types";
 import type { ProductFormErrors } from "../validation";
 
 interface ProductFormIdentityProps {
-  imageUrl: string;
+  mode: "create" | "edit";
+  productId?: string;
+  initialMedia?: ListingMediaItem[];
   displayImageUrl: string;
   initialName?: string;
   initialCatalogId?: string | null;
+  initialCategory?: ProductCategory | null;
   errors: ProductFormErrors;
-  onImageSelected: (permanentUrl: string, displayUrl: string) => void;
-  onImageRemoved: () => void;
-  onCatalogSelected: (item: VegetableCatalogItem | null) => void;
+  onStagedMediaChange: (items: StagedListingMediaItem[]) => void;
+  onIdentityChange: (selection: VegetableIdentitySelection) => void;
 }
 
 export const ProductFormIdentity: React.FC<ProductFormIdentityProps> = ({
-  imageUrl,
+  mode,
+  productId,
+  initialMedia,
   displayImageUrl,
   initialName,
   initialCatalogId,
+  initialCategory,
   errors,
-  onImageSelected,
-  onImageRemoved,
-  onCatalogSelected,
+  onStagedMediaChange,
+  onIdentityChange,
 }) => (
   <View>
-    <ProductPhotoField
-      initialImageUrl={imageUrl}
-      initialDisplayUrl={displayImageUrl}
+    <ProductMediaField
+      mode={mode}
+      productId={productId}
+      initialMedia={initialMedia}
+      legacyImageUrl={displayImageUrl || null}
       error={errors.imagUrl}
-      onImageSelected={onImageSelected}
-      onImageRemoved={onImageRemoved}
+      onStagedMediaChange={onStagedMediaChange}
     />
     <VegetableCatalogPicker
       initialName={initialName}
       initialItemId={initialCatalogId}
-      error={errors.catalogId}
-      onSelect={onCatalogSelected}
+      initialCategory={initialCategory}
+      catalogError={errors.catalogId}
+      nameError={errors.productName}
+      categoryError={errors.productType}
+      onChange={onIdentityChange}
     />
   </View>
 );

@@ -4,28 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { ApiError, isTrustAccessMessage } from "@/src/lib/api";
 import { TrustAccessNotice } from "@/src/features/trust/components/TrustAccessNotice";
-import { useCart } from "../CartProvider";
-import { createCartCheckout } from "../api/cart";
-import { getMarketplaceProduct } from "@/src/features/marketplace/api/marketplace";
-import { ReservePickupModal, type ReserveSeller } from "@/src/features/reservation/components/ReservePickupModal";
 import { getBuyerProfile } from "@/src/features/profile/api/profile";
-import { CartSellerHeaderComponent } from "./CartSellerHeaderComponent";
-import { CartItemComponent } from "./CartItemComponent";
 import { formatPeso as money } from "@/src/lib/money";
+import { useCart } from "../CartProvider";
+import { CartItemComponent } from "./CartItemComponent";
+import { CartSellerHeaderComponent } from "./CartSellerHeaderComponent";
 
 export function CartDrawer() {
   const pathname = usePathname();
   const router = useRouter();
-  const { items, itemCount, isReady, drawerOpen, setDrawerOpen, updateQuantity, refreshItem, removeItem, clear } = useCart();
-  const [checkoutError, setCheckoutError] = useState("");
-  const [checkingOut, setCheckingOut] = useState(false);
-  const [showReserveModal, setShowReserveModal] = useState(false);
+  const { items, itemCount, isReady, drawerOpen, setDrawerOpen, updateQuantity, removeItem } = useCart();
   const [trustWarning, setTrustWarning] = useState<string | null>(null);
   const [trustRestriction, setTrustRestriction] = useState<string | null>(null);
 
@@ -57,44 +50,12 @@ export function CartDrawer() {
     return Array.from(groups.entries());
   }, [items]);
 
-  const reserveSellers: ReserveSeller[] = Array.from(new Map(items.map((item) => [item.seller.id, item])).values()).map((first) => ({
-    sellerId: first.seller.id, shopName: first.seller.shopName, address: first.seller.detailAddress,
-    items: items.filter((item) => item.seller.id === first.seller.id).map((item) => ({
-      id: item.id, name: item.productName, imageUrl: item.imageUrl, productType: item.productType, quantity: item.quantity, unit: item.scalingType, price: Number(item.productPrice),
-    })),
-    amount: items.filter((item) => item.seller.id === first.seller.id).reduce((sum, item) => sum + Number(item.productPrice) * item.quantity, 0),
-  }));
-
   if (pathname === "/") return null;
 
-  async function handleCheckout(sellerIds: string[]) {
-    if (!items.length || checkingOut) return;
-    setCheckingOut(true);
-    setCheckoutError("");
-    const chosen = new Set(sellerIds);
-    const reserved = items.filter((item) => chosen.has(item.seller.id));
-    try {
-      const result = await createCartCheckout(reserved.map((item) => ({ productId: item.id, quantity: item.quantity })), crypto.randomUUID());
-      if (reserved.length === items.length) clear(); else reserved.forEach((item) => removeItem(item.id));
-      setShowReserveModal(false);
-      setDrawerOpen(false);
-      router.push(`/orders?checkout=${encodeURIComponent(result.checkoutId)}`);
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.status !== 409) { setCheckoutError(reason.message); if (reason.status !== 401) { setCheckingOut(false); if (reason.status === 403) setShowReserveModal(false); return; } }
-      if (reason instanceof ApiError && reason.status === 401) {
-        setShowReserveModal(false);
-        setDrawerOpen(false);
-        router.push("/login?next=%2Fcart");
-        return;
-      }
-      if (reason instanceof ApiError && reason.status === 409) {
-        const fresh = await Promise.all(items.map((item) => getMarketplaceProduct(item.id).catch(() => null)));
-        fresh.forEach((product) => { if (product) refreshItem(product); });
-      }
-      setCheckoutError(reason instanceof ApiError && reason.status === 409
-        ? "Some items changed. The cart has been updated; review it and try again."
-        : reason instanceof ApiError ? reason.message : "We could not reserve your cart. Please try again.");
-    } finally { setCheckingOut(false); }
+  function handleProceedToCheckout() {
+    if (!items.length || !isReady || Boolean(trustRestriction)) return;
+    setDrawerOpen(false);
+    router.push("/checkout");
   }
 
   return (
@@ -155,15 +116,8 @@ export function CartDrawer() {
 
         {items.length > 0 ? (
           <SheetFooter className="border-t border-border/80 bg-white p-5">
-            {trustRestriction || (checkoutError && isTrustAccessMessage(checkoutError)) ? (
-              <TrustAccessNotice message={trustRestriction || checkoutError} onNavigate={() => setDrawerOpen(false)} />
-            ) : checkoutError ? (
-              <Alert variant="destructive" className="mb-3">
-                <AlertDescription>{checkoutError}</AlertDescription>
-                <Button type="button" variant="link" className="min-h-11 justify-start px-0 text-xs" onClick={() => setCheckoutError("")}>
-                  <RefreshCw className="size-3.5" />Review cart
-                </Button>
-              </Alert>
+            {trustRestriction ? (
+              <TrustAccessNotice message={trustRestriction} onNavigate={() => setDrawerOpen(false)} />
             ) : null}
             <div className="flex items-center justify-between pb-3">
               <span className="text-sm font-medium text-muted-foreground">Total to pay at pickup</span>
@@ -171,27 +125,17 @@ export function CartDrawer() {
             </div>
             <Button
               type="button"
-              onClick={() => setShowReserveModal(true)}
-              disabled={checkingOut || !isReady || Boolean(trustRestriction)}
+              onClick={handleProceedToCheckout}
+              disabled={!isReady || Boolean(trustRestriction)}
               className="group min-h-12 h-12 w-full rounded-xl text-sm font-semibold active:translate-y-px"
             >
-              {checkingOut ? "Reserving…" : "Reserve for pickup"}<ArrowRight data-icon="inline-end" className="transition-transform duration-200 group-hover:translate-x-1" />
+              Proceed to checkout<ArrowRight data-icon="inline-end" className="transition-transform duration-200 group-hover:translate-x-1" />
             </Button>
             <p className="pt-2 text-center text-xs text-muted-foreground">
               Agrivive does not check produce quality. Please look over your items when you pick up.
             </p>
           </SheetFooter>
         ) : null}
-
-        <ReservePickupModal
-          open={showReserveModal}
-          onClose={() => { setShowReserveModal(false); setCheckoutError(""); }}
-          onConfirm={handleCheckout}
-          loading={checkingOut}
-          error={showReserveModal ? checkoutError : ""}
-          total={money(total)}
-          sellers={reserveSellers}
-        />
       </SheetContent>
     </Sheet>
   );

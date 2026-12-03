@@ -13,6 +13,7 @@ export async function checkEmailRoleStatus(email: string, targetRole: "buyer" | 
       email: user.email,
       role: user.role,
       isActive: user.isActive,
+      accountStatus: user.accountStatus,
     })
     .from(user)
     .where(eq(user.email, cleanEmail))
@@ -30,6 +31,17 @@ export async function checkEmailRoleStatus(email: string, targetRole: "buyer" | 
   }
 
   const currentRoles = existing.role ?? [];
+  if (currentRoles.includes("admin") || currentRoles.includes("super_admin")) {
+    return {
+      exists: true,
+      roleCount: currentRoles.length,
+      currentRoles,
+      canUseEmail: false,
+      hasTargetRole: false,
+      message: "Administrator accounts cannot be registered as Buyer or Seller.",
+    };
+  }
+
   const roleCount = currentRoles.length;
   const hasTargetRole = currentRoles.includes(targetRole);
 

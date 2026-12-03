@@ -12,6 +12,7 @@ import { PasswordChecklist } from "./PasswordChecklist";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 import { validateSignUp, type AuthErrors } from "../validation";
 import { checkEmailPreflight, registerBuyerRole } from "../api/signup";
+import { getAuthFeatures } from "@/src/features/accreditation/api";
 import { withNextPath } from "@/src/lib/navigation";
 import { authClient } from "@/src/lib/auth-client";
 import { recaptchaHeaders } from "@/src/lib/recaptcha";
@@ -26,12 +27,25 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [accreditationMode, setAccreditationMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<AuthErrors>({});
 
   useEffect(() => {
-    if (!sessionPending && session?.user) router.replace(nextPath || "/marketplace");
+    void getAuthFeatures().then((f) => setAccreditationMode(f.accreditation));
+  }, []);
+
+  useEffect(() => {
+    if (sessionPending || !session?.user) return;
+    const u = session.user as { role?: string[]; accountStatus?: string };
+    if (u.role?.includes("admin") || u.role?.includes("super_admin")) {
+      router.replace("/admin");
+    } else if (u.accountStatus === "pending_accreditation") {
+      router.replace("/accreditation");
+    } else {
+      router.replace(nextPath || "/marketplace");
+    }
   }, [sessionPending, session, nextPath, router]);
 
   async function handleEmailBlur() {
@@ -56,10 +70,18 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
     try {
       const check = await checkEmailPreflight(cleanEmail);
       if (!check) return setErrors({ form: "Could not connect to verify email. Try again." });
+      if (!check.canUseEmail && !check.hasTargetRole && check.roleCount < 2) {
+        return setErrors({ email: check.message });
+      }
       if (check.roleCount >= 2) return setErrors({ email: "This email reached the maximum 2 roles. Please sign in." });
       if (check.hasTargetRole) return setErrors({ email: "Already registered as Buyer. Please sign in." });
 
-      await registerBuyerRole({ email: cleanEmail, password, name: name.trim() });
+      const regResult = await registerBuyerRole({ email: cleanEmail, password, name: name.trim() });
+      if (regResult.accreditationRequired) {
+        await authClient.signIn.email({ email: cleanEmail, password }, { headers: await recaptchaHeaders("sign_in") });
+        router.replace("/accreditation");
+        return;
+      }
       if (check.exists && check.canUseEmail) {
         await authClient.signIn.email({ email: cleanEmail, password }, { headers: await recaptchaHeaders("sign_in") });
         router.replace(nextPath);
@@ -81,7 +103,7 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
   return (
     <>
       <div className="space-y-4">
-        <GoogleSignInButton nextPath={nextPath} />
+        <GoogleSignInButton nextPath={accreditationMode ? "/accreditation" : nextPath} />
         <div className="flex items-center gap-3 text-xs font-medium text-agrivive-muted">
           <span className="h-px flex-1 bg-agrivive-border/80" />
           <span className="text-xs font-semibold uppercase tracking-wider text-agrivive-muted/80">or create with email</span>
@@ -89,21 +111,28 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
         </div>
       </div>
 
-      {errors.form && (
+      {accreditationMode ? (
+        <Alert className="mt-4 border-agrivive-primary/30 bg-agrivive-primary/5 text-agrivive-primary">
+          <AlertDescription>
+            Registration currently requires ID review. After creating your account, you will upload a government ID for approval.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {errors.form ? (
         <Alert variant="destructive" className="mt-4"><AlertDescription>{errors.form}</AlertDescription></Alert>
-      )}
-      {accountNotice && (
+      ) : null}
+      {accountNotice ? (
         <Alert className="mt-4 border-agrivive-primary/30 bg-agrivive-primary/5 text-agrivive-primary"><AlertDescription>{accountNotice}</AlertDescription></Alert>
-      )}
+      ) : null}
 
       <form onSubmit={handleSubmit} aria-busy={loading} className="mt-4 space-y-4">
-        {/* Full name (full horizontal width) */}
         <AuthInput
           id="name"
           label="Full name"
           icon={<User className="size-4" />}
           autoComplete="name"
-          placeholder="e.g. Maria Santos"
+          placeholder="Your full name"
           value={name}
           onChange={(e) => {
             setName(e.target.value);
@@ -112,14 +141,13 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
           error={errors.name}
         />
 
-        {/* Email address (full horizontal width) */}
         <AuthInput
           id="email"
           label="Email address"
           type="email"
           icon={<Mail className="size-4" />}
           autoComplete="email"
-          placeholder="maria@example.com"
+          placeholder="email@example.com"
           value={email}
           onBlur={handleEmailBlur}
           onChange={(e) => {
@@ -130,7 +158,6 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
           error={errors.email}
         />
 
-        {/* Password (full horizontal width) */}
         <PasswordInput
           id="password"
           label="Password"
@@ -144,7 +171,6 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
           error={errors.password}
         />
 
-        {/* Confirm password (full horizontal width) */}
         <PasswordInput
           id="confirm-password"
           label="Confirm password"
@@ -158,7 +184,6 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
           error={errors.confirmPassword}
         />
 
-        {/* 5-Rule Password Strength Bar & Checklist */}
         <PasswordChecklist password={password} confirmPassword={confirmPassword} />
 
         <SignUpTermsCheckbox
@@ -170,7 +195,6 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
           }}
         />
 
-        {/* Submit Button */}
         <Button
           type="submit"
           disabled={loading}
@@ -179,12 +203,18 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
           {loading ? (
             <>
               <Spinner data-icon="inline-start" />
-              <span>Creating account…</span>
+              <span>Creating account...</span>
             </>
           ) : (
             <>
               <UserPlus className="size-4" />
-              <span>{accountNotice ? "Add Buyer Profile" : "Create account"}</span>
+              <span>
+                {accountNotice
+                  ? "Add Buyer Profile"
+                  : accreditationMode
+                    ? "Continue to ID Upload"
+                    : "Create account"}
+              </span>
             </>
           )}
         </Button>

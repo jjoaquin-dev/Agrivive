@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../../db";
-import { checkouts, orders } from "../../../db/schema";
+import { checkouts, cart_items, carts, orders } from "../../../db/schema";
 import { requireCanReserve } from "../../../utils/order-access";
 import { ensureOrderQrSecret } from "../../../utils/order-qr";
 import { OrderError } from "../../../utils/order-types";
@@ -104,6 +104,20 @@ export async function createCartCheckout(
         `RSV-${orderId.slice(0, 4).toUpperCase()} · ${summary}`,
       );
     }
+    const [buyerCart] = await tx
+      .select({ id: carts.id })
+      .from(carts)
+      .where(eq(carts.buyerId, buyerId))
+      .limit(1);
+    if (buyerCart) {
+      await tx.delete(cart_items).where(
+        and(
+          eq(cart_items.cartId, buyerCart.id),
+          inArray(cart_items.productId, items.map((item) => item.productId)),
+        ),
+      );
+    }
+
     return { checkoutId: checkout.id, orderIds, replayed: false };
   });
 

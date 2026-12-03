@@ -9,6 +9,7 @@ import {
 } from "../model/seller.order.review";
 import { respondSellerReview } from "../services/seller.order.review.respond";
 import { respondSellerReviewById } from "../services/seller.review.reply";
+import { respondSellerProductReview } from "../services/seller.product.review.respond";
 import { readSellerReviewsList } from "../services/seller.reviews.list";
 
 export const sellerReviewRoute = new Elysia().use(sessionAuth)
@@ -28,6 +29,15 @@ export const sellerReviewRoute = new Elysia().use(sessionAuth)
       if (error instanceof OrderError) return status(error.statusCode, { message: error.message });
       console.error(error);
       return status(500, { message: "Failed to respond to review" });
+    }
+  }, { role: ["seller"], params: sellerReviewParams, body: sellerReviewResponseBody })
+  .post("/product-reviews/:id/reply", async ({ session, params, body, status }) => {
+    try {
+      return await respondSellerProductReview(session.userId, params.id, body.response);
+    } catch (error) {
+      if (error instanceof OrderError) return status(error.statusCode, { message: error.message });
+      console.error(error);
+      return status(500, { message: "Failed to respond to product review" });
     }
   }, { role: ["seller"], params: sellerReviewParams, body: sellerReviewResponseBody })
   .get("/orders/:id/review", async ({ session, params, status }) => {

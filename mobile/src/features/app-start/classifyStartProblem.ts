@@ -1,19 +1,24 @@
 export type StartProblem =
   | { kind: "offline" }
   | { kind: "server" }
+  | { kind: "web_only"; reason: string }
   | { kind: "paused"; reason: string; backIn: string | null }
-  | { kind: "blocked"; reason: string };
+  | { kind: "blocked"; reason: string; recoverable: boolean };
 
-/**
- * Turns the failed "load my account" call into one of the four problem screens.
- * 0 means the phone never got an answer, 408 is our own timeout, and 403 carries the reason the server wrote.
- */
 export function classifyStartProblem(status: number, message: string | null): StartProblem {
   if (status === 0 || status === 408) return { kind: "offline" };
   if (status === 403) {
     const reason = message || "Your account is blocked. Please restore your account to continue.";
-    const backIn = /come back in (.+?)\.?$/i.exec(reason)?.[1] ?? null;
-    return /restore your account/i.test(reason) || !backIn ? { kind: "blocked", reason } : { kind: "paused", reason, backIn };
+    if (/administrator accounts|website only|agrivive website/i.test(reason)) {
+      return { kind: "web_only", reason };
+    }
+    const backIn =
+      /(?:come back|suspension ends) in (.+?)\.?$/i.exec(reason)?.[1] ?? null;
+    if (backIn) {
+      return { kind: "paused", reason, backIn };
+    }
+    const recoverable = /restore your account/i.test(reason);
+    return { kind: "blocked", reason, recoverable };
   }
   return { kind: "server" };
 }

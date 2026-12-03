@@ -146,8 +146,13 @@ async function apiFetchOnce<T>(
     if (request.signal.aborted && !options.signal?.aborted) {
       throw new ApiError(408, OFFLINE_MESSAGE);
     }
-    // fetch fails with a plain TypeError when there is no signal at all.
-    if (error instanceof TypeError) throw new ApiError(0, OFFLINE_MESSAGE);
+    // Expo/React Native fetch throws CodedError ("fetch failed: ...") or TypeError on connection failure.
+    if (
+      error instanceof TypeError ||
+      (error instanceof Error && /fetch failed|network request failed|connectexception|econnrefused|timed out/i.test(error.message))
+    ) {
+      throw new ApiError(0, OFFLINE_MESSAGE);
+    }
     throw error;
   } finally {
     request.cleanup();

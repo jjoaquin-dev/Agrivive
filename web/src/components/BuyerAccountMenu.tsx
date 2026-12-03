@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, LogOut, Package, User } from "lucide-react";
+import { ClipboardCheck, Heart, LogOut, Package, Shield, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/src/lib/auth-client";
 import { ConfirmationModalComponent } from "./ConfirmationModalComponent";
@@ -18,22 +18,31 @@ export function BuyerAccountMenu({ onActionComplete }: { onActionComplete?: () =
   const { data: session, isPending } = authClient.useSession();
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [profileImageFailed, setProfileImageFailed] = useState(false);
-  // Same placeholder on server and first client render, so hydration matches.
   const [mounted, setMounted] = useState(false);
+
+  const sessionUser = session?.user as
+    | { id: string; name?: string; email?: string; image?: string | null; role?: string[]; accountStatus?: string }
+    | undefined;
+  const roles = sessionUser?.role ?? [];
+  const isAdminOrSuperAdmin = roles.includes("admin") || roles.includes("super_admin");
+  const isPendingAccreditation = sessionUser?.accountStatus === "pending_accreditation";
 
   useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
-    const userId = session?.user?.id;
-    const sessionImage = session?.user?.image ?? null;
-    if (!userId) { setProfileImage(null); return; }
+    const userId = sessionUser?.id;
+    const sessionImage = sessionUser?.image ?? null;
+    if (!userId || isAdminOrSuperAdmin || isPendingAccreditation) {
+      setProfileImage(sessionImage ?? null);
+      return;
+    }
     let cancelled = false;
     setProfileImage(sessionImage);
     getBuyerProfile()
       .then((res) => { if (!cancelled) setProfileImage(res.account.image); })
       .catch(() => { if (!cancelled) setProfileImage(sessionImage); });
     return () => { cancelled = true; };
-  }, [session?.user?.id, session?.user?.image]);
+  }, [sessionUser?.id, sessionUser?.image, isAdminOrSuperAdmin, isPendingAccreditation]);
 
   useEffect(() => { setProfileImageFailed(false); }, [profileImage]);
 
@@ -80,14 +89,14 @@ export function BuyerAccountMenu({ onActionComplete }: { onActionComplete?: () =
     return <span className="h-10 w-10 animate-pulse rounded-full bg-muted sm:w-24 sm:rounded-xl" aria-label="Checking account" />;
   }
 
-  if (session?.user) {
+  if (sessionUser) {
     return (
       <div ref={profileMenuRef} className="relative">
         <Button
           type="button"
           variant="ghost"
           className="buyer-account-pill flex min-h-10 items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-2.5 max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:hover:bg-transparent"
-          aria-label="Open profile menu"
+          aria-label="Open account menu"
           aria-expanded={profileOpen}
           aria-haspopup="menu"
           aria-controls="buyer-profile-menu"
@@ -96,7 +105,9 @@ export function BuyerAccountMenu({ onActionComplete }: { onActionComplete?: () =
           {profileImage && !profileImageFailed ? (
             <img
               src={profileImage}
-              alt={`Profile photo for ${session.user.name || "buyer"}`}
+              width={28}
+              height={28}
+              alt={`Profile photo for ${sessionUser.name || "user"}`}
               className="size-7 rounded-full object-cover ring-2 ring-primary/25"
               onError={() => setProfileImageFailed(true)}
             />
@@ -104,50 +115,73 @@ export function BuyerAccountMenu({ onActionComplete }: { onActionComplete?: () =
             <User aria-hidden="true" className="size-4 text-agrivive-primary" />
           )}
           <span className="hidden max-w-28 truncate text-xs font-semibold sm:inline">
-            {session.user.name || "Account"}
+            {sessionUser.name || "Account"}
           </span>
         </Button>
         {profileOpen ? (
           <div
             id="buyer-profile-menu"
             role="menu"
-            className="absolute right-0 top-full z-50 mt-2.5 w-56 sm:w-60 overflow-hidden rounded-2xl border border-neutral-100 bg-white p-2 shadow-md animate-in fade-in-0 zoom-in-95 duration-150"
+            className="absolute right-0 top-full z-50 mt-2.5 w-56 sm:w-60 overflow-hidden rounded-2xl border border-neutral-100 bg-white p-2 shadow-md"
           >
-            <div className="truncate border-b border-neutral-100 px-3.5 py-2 text-xs font-semibold text-neutral-400 select-none">
-              {session.user.name || session.user.email}
+            <div className="truncate border-b border-neutral-100 px-3.5 py-2 text-xs font-semibold text-neutral-500 select-none">
+              {sessionUser.name || sessionUser.email}
             </div>
 
             <div className="mt-1 flex flex-col gap-0.5">
-              <Link
-                href="/orders"
-                role="menuitem"
-                onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
-                className="group flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors duration-150 hover:bg-agrivive-primary/10 hover:text-agrivive-primary active:bg-agrivive-primary/10 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-agrivive-primary/40"
-              >
-                <Package aria-hidden="true" className="size-4 shrink-0 text-neutral-500 transition-colors group-hover:text-agrivive-primary" />
-                <span>All Orders</span>
-              </Link>
+              {isAdminOrSuperAdmin ? (
+                <Link
+                  href="/admin"
+                  role="menuitem"
+                  onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
+                  className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-800 transition-colors hover:bg-agrivive-primary/10 hover:text-agrivive-primary"
+                >
+                  <Shield aria-hidden="true" className="size-4 shrink-0 text-agrivive-primary" />
+                  <span>Admin Workspace</span>
+                </Link>
+              ) : isPendingAccreditation ? (
+                <Link
+                  href="/accreditation"
+                  role="menuitem"
+                  onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
+                  className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-800 transition-colors hover:bg-agrivive-primary/10 hover:text-agrivive-primary"
+                >
+                  <ClipboardCheck aria-hidden="true" className="size-4 shrink-0 text-agrivive-primary" />
+                  <span>Accreditation Status</span>
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/orders"
+                    role="menuitem"
+                    onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
+                    className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-agrivive-primary/10 hover:text-agrivive-primary"
+                  >
+                    <Package aria-hidden="true" className="size-4 shrink-0 text-neutral-500 group-hover:text-agrivive-primary" />
+                    <span>All Orders</span>
+                  </Link>
 
-              <Link
-                href="/favorites"
-                role="menuitem"
-                title="View your saved favorite produce"
-                onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
-                className="group flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors duration-150 hover:bg-agrivive-terracotta/10 hover:text-amber-600 active:bg-agrivive-terracotta/10 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-agrivive-primary/40"
-              >
-                <Heart aria-hidden="true" className="size-4 shrink-0 text-neutral-500 transition-colors group-hover:text-agrivive-terracotta" />
-                <span>Favorites</span>
-              </Link>
+                  <Link
+                    href="/favorites"
+                    role="menuitem"
+                    onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
+                    className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-agrivive-terracotta/10 hover:text-amber-700"
+                  >
+                    <Heart aria-hidden="true" className="size-4 shrink-0 text-neutral-500 group-hover:text-agrivive-terracotta" />
+                    <span>Favorites</span>
+                  </Link>
 
-              <Link
-                href="/profile"
-                role="menuitem"
-                onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
-                className="group flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors duration-150 hover:bg-agrivive-primary/10 hover:text-agrivive-primary active:bg-agrivive-primary/10 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-agrivive-primary/40"
-              >
-                <User aria-hidden="true" className="size-4 shrink-0 text-neutral-500 transition-colors group-hover:text-agrivive-primary" />
-                <span>Profile &amp; settings</span>
-              </Link>
+                  <Link
+                    href="/profile"
+                    role="menuitem"
+                    onClick={() => { setProfileOpen(false); onActionComplete?.(); }}
+                    className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-agrivive-primary/10 hover:text-agrivive-primary"
+                  >
+                    <User aria-hidden="true" className="size-4 shrink-0 text-neutral-500 group-hover:text-agrivive-primary" />
+                    <span>Profile &amp; settings</span>
+                  </Link>
+                </>
+              )}
 
               <button
                 type="button"
@@ -156,9 +190,9 @@ export function BuyerAccountMenu({ onActionComplete }: { onActionComplete?: () =
                   setProfileOpen(false);
                   setShowSignOutModal(true);
                 }}
-                className="group flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium text-neutral-700 transition-colors duration-150 hover:bg-red-50 hover:text-destructive active:bg-red-100 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-agrivive-primary/40 text-left"
+                className="group flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-neutral-700 transition-colors hover:bg-red-50 hover:text-destructive"
               >
-                <LogOut aria-hidden="true" className="size-4 shrink-0 text-neutral-500 transition-colors group-hover:text-destructive" />
+                <LogOut aria-hidden="true" className="size-4 shrink-0 text-neutral-500 group-hover:text-destructive" />
                 <span>Sign out</span>
               </button>
             </div>

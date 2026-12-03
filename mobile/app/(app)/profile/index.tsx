@@ -13,6 +13,7 @@ import { ProfileHeroCard } from "../../../src/features/profile/components/Profil
 import { ProfileStandingCard } from "../../../src/features/profile/components/ProfileStandingCard";
 import { ProfileSetupChecklist } from "../../../src/features/profile/components/ProfileSetupChecklist";
 import { ProfileStallCard } from "../../../src/features/profile/components/ProfileStallCard";
+import { ProfileGalleryCard } from "../../../src/features/profile/components/ProfileGalleryCard";
 import { ProfileSettingsList } from "../../../src/features/profile/components/ProfileSettingsList";
 import { ProfilePhotoSheet } from "../../../src/features/profile/components/ProfilePhotoSheet";
 import { ProfileQuickActions } from "../../../src/features/profile/components/ProfileQuickActions";
@@ -81,8 +82,9 @@ export default function ProfileOverviewScreen() {
         <ProfileQuickActions closedToday={actions.closedToday} toReply={actions.toReply} saving={actions.saving} failed={actions.failed}
           onToggleClosed={(next) => void actions.toggleClosed(next)} onReviews={() => router.push("/(app)/reviews")} />
         <ProfileStandingCard trust={trust} loading={trustLoading} failed={Boolean(trustError)} isActive={(session?.user as any)?.isActive !== false} onPress={() => router.push("/(app)/trust")} />
-        <ProfileStallCard coordinates={coordinates} detailAddress={profile?.detailAddress || "No stall address yet"} pickupInstructions={(profile as any)?.pickupInstructions}
+        <ProfileStallCard coordinates={coordinates} detailAddress={profile?.detailAddress || "No stall address yet"} pickupInstructions={profile?.pickupInstructions}
           phoneNumber={profile?.phoneNumber || "Not set"} email={email} onEdit={goEdit} />
+        <ProfileGalleryCard onManage={goEdit} />
         <ProfileSettingsList twoFactorEnabled={Boolean(setup?.twoFactorEnabled)} onNotifications={() => router.push("/(app)/notifications")}
           onTrust={() => router.push("/(app)/trust")} onStall={() => router.push("/(app)/stall")} onSecurity={() => router.push("/(app)/profile/security")} onActivity={() => router.push("/(app)/activity")} />
         <ProfileLogoutButton onPress={() => setConfirmLogout(true)} />

@@ -7,20 +7,22 @@ import { SlideModal } from "../../../components/SlideModal";
 
 interface Props {
   visible: boolean;
-  selected: ProductCategory | "all";
+  selected: ProductCategory | "all" | null;
   onSelect: (value: ProductCategory | "all") => void;
   onClose: () => void;
+  includeAll?: boolean;
 }
 
 /** Bottom sheet that groups the nine categories behind one control (Hick-Hyman Law: fewer choices on screen). */
-export function CategorySheet({ visible, selected, onSelect, onClose }: Props) {
+export function CategorySheet({ visible, selected, onSelect, onClose, includeAll = true }: Props) {
+  const options: (ProductCategory | "all")[] = includeAll ? ["all", ...PRODUCT_CATEGORIES] : PRODUCT_CATEGORIES;
   return (
     <SlideModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close category list" />
       <View style={styles.sheet}>
         <View style={styles.handle} />
         <Text style={styles.title}>Choose Category</Text>
-        {(["all", ...PRODUCT_CATEGORIES] as (ProductCategory | "all")[]).map((item) => {
+        {options.map((item) => {
           const isSelected = selected === item;
           return (
             <Pressable

@@ -6,7 +6,8 @@ import { OrderError } from "../../../utils/order-types";
 import { forgetUserStatus } from "../../../utils/user-status-cache";
 import type { TrustRecoveryRequestBody, TrustRecoveryVerifyBody } from "../model/trust.recovery";
 
-/** Only a block can be restored with an email code. A pause ends on its own, so a code can never shorten it. */
+// Only an automated trust block on an otherwise active account can be lifted by email OTP.
+// Admin blocks, deactivations, and suspensions must be lifted by an authorized administrator.
 const recoveryActionTypes = ["blocked"] as const;
 
 function normalizeEmail(email: string) {
@@ -14,15 +15,23 @@ function normalizeEmail(email: string) {
 }
 
 async function hasRecoverableAction(email: string) {
-  const [candidate] = await db.select({ id: user.id, isActive: user.isActive })
-    .from(user).where(eq(user.email, email)).limit(1);
-  // Recovery depends on an open block, not on isActive.
-  if (!candidate) return false;
-  const [action] = await db.select({ id: trust_actions.id }).from(trust_actions).where(and(
-    eq(trust_actions.subjectId, candidate.id),
-    inArray(trust_actions.actionType, recoveryActionTypes),
-    isNull(trust_actions.revokedAt),
-  )).limit(1);
+  const [candidate] = await db
+    .select({ id: user.id, accountStatus: user.accountStatus })
+    .from(user)
+    .where(eq(user.email, email))
+    .limit(1);
+  if (!candidate || candidate.accountStatus !== "active") return false;
+  const [action] = await db
+    .select({ id: trust_actions.id })
+    .from(trust_actions)
+    .where(
+      and(
+        eq(trust_actions.subjectId, candidate.id),
+        inArray(trust_actions.actionType, recoveryActionTypes),
+        isNull(trust_actions.revokedAt),
+      ),
+    )
+    .limit(1);
   return !!action;
 }
 
@@ -50,26 +59,43 @@ export async function verifyTrustRecovery(input: TrustRecoveryVerifyBody) {
 
   const restoredAt = new Date();
   const restored = await db.transaction(async (tx) => {
-    const [candidate] = await tx.select({ id: user.id, isActive: user.isActive })
-      .from(user).where(eq(user.email, email)).for("update").limit(1);
+    const [candidate] = await tx
+      .select({ id: user.id, accountStatus: user.accountStatus })
+      .from(user)
+      .where(eq(user.email, email))
+      .for("update")
+      .limit(1);
     if (!candidate) throw new OrderError(400, "This account does not need recovery");
-    const actions = await tx.select({ id: trust_actions.id }).from(trust_actions).where(and(
-      eq(trust_actions.subjectId, candidate.id),
-      inArray(trust_actions.actionType, recoveryActionTypes),
-      isNull(trust_actions.revokedAt),
-    )).for("update");
+    if (candidate.accountStatus !== "active") {
+      throw new OrderError(403, "Administrator restrictions cannot be lifted with an email code.");
+    }
+    const actions = await tx
+      .select({ id: trust_actions.id })
+      .from(trust_actions)
+      .where(
+        and(
+          eq(trust_actions.subjectId, candidate.id),
+          inArray(trust_actions.actionType, recoveryActionTypes),
+          isNull(trust_actions.revokedAt),
+        ),
+      )
+      .for("update");
     if (!actions.length) throw new OrderError(400, "This account does not need recovery");
 
-    await tx.update(trust_actions).set({
-      revokedAt: restoredAt,
-      revokedBy: candidate.id,
-      revocationReason: "Restored after email OTP verification",
-    }).where(and(
-      eq(trust_actions.subjectId, candidate.id),
-      inArray(trust_actions.actionType, recoveryActionTypes),
-      isNull(trust_actions.revokedAt),
-    ));
-    // Restarts the inactivity clock; otherwise the daily job would block an inactive account again within a minute.
+    await tx
+      .update(trust_actions)
+      .set({
+        revokedAt: restoredAt,
+        revokedBy: candidate.id,
+        revocationReason: "Restored after email OTP verification",
+      })
+      .where(
+        and(
+          eq(trust_actions.subjectId, candidate.id),
+          inArray(trust_actions.actionType, recoveryActionTypes),
+          isNull(trust_actions.revokedAt),
+        ),
+      );
     await tx.update(user).set({ isActive: true, lastActiveAt: restoredAt }).where(eq(user.id, candidate.id));
     return candidate.id;
   });

@@ -173,6 +173,9 @@ Seller routes require a signed-in seller; most listing and order routes also req
 | PATCH | `/seller/profile` | `backend/src/modules/seller/index/seller.profile.update.ts` |
 | DELETE | `/seller/profile` | `backend/src/modules/seller/index/seller.profile.delete.ts` |
 | POST | `/seller/profile/avatar` | `backend/src/modules/seller/index/seller.profile.avatar.ts` |
+| GET | `/seller/media` | `backend/src/modules/seller/index/seller.media.ts` |
+| POST | `/seller/media` | `backend/src/modules/seller/index/seller.media.ts` |
+| DELETE | `/seller/media/:id` | `backend/src/modules/seller/index/seller.media.ts` |
 | GET | `/seller/vegetable-catalog` | `backend/src/modules/seller/index/seller.vegetable-catalog.ts` |
 | POST | `/seller/products` | `backend/src/modules/seller/index/seller.product.create.ts` |
 | POST | `/seller/addproduct` (legacy alias) | `backend/src/modules/seller/index/seller.product.create.ts` |
@@ -239,6 +242,8 @@ Reports (`POST /buyer/orders/:id/report` and `POST /seller/orders/:id/report`) a
 ```
 
 The API reads the canonical Filipino name and category from the selected approved catalog record, rejects inactive or unapproved records, and prevents a seller from creating a duplicate name plus selling-unit listing. `PATCH /seller/products/:id` accepts the optional `catalogId` when the seller changes the selected vegetable; product name and category are not accepted as free-text update fields.
+
+**About this item (optional).** `POST /seller/products` and `PATCH /seller/products/:id` also accept `description` (up to 500 characters), `storageTip` and `bestFor` (up to 200 each). Each can be omitted, `null` or empty; empty text is saved as `null`. Seller reads (`GET /seller/products`, `GET /seller/products/:id`) and the public `GET /marketplace/products/:id` return all three (`null` when empty). Apply `backend/drizzle/20261125090000_product_about_text` first.
 
 `GET /seller/products/:id/share` returns a prepared caption, marketplace link, and image URL. Set `WEB_APP_URL` to the buyer web app origin for absolute share links.
 
@@ -429,3 +434,109 @@ Checked against the route files on 2026-11-12. Every route here needs a signed-i
 | PATCH | `/seller/products/:id/auto-post`, `/seller/products/:id/price-reduction` | Turn follow-up posts and 6-hour price drops on or off. |
 | GET | `/seller/price-drops`, `/seller/price-drops/running` | Price drop history and the drops running now. |
 | GET, PUT | `/seller/stall`, `/hours`, `/settings`, `/closed-today`, `/away` | Stall hours, limits, Closed today and Away. |
+
+## Super Admin, Admin, Accreditation, and Registration Documents
+
+Added 2026-12-03 (`backend/drizzle/20261203120000_admin_super_admin`). Only one `super_admin` can exist in `"user"` (`user_single_super_admin_unique`), and neither `admin` nor `super_admin` may share an account with `buyer` or `seller` (`user_admin_role_exclusive`). All mutating operations write to the append-only `audit_logs` table.
+
+### Public & Applicant Accreditation / Documents
+
+| Method | Path | Access | Route source |
+|---|---|---|---|
+| GET | `/auth/features` | Public | `backend/src/modules/auth/index/auth.role-register.ts` |
+| POST | `/documents` | Buyer/Seller (including `pending_accreditation`), requires `accreditation` flag enabled; 403 for Admin & Super Admin | `backend/src/modules/documents/index/documents.ts` |
+| GET | `/documents` | Buyer/Seller (own documents only); 403 for Admin & Super Admin | `backend/src/modules/documents/index/documents.ts` |
+| GET | `/documents/:id` | Buyer/Seller owner only (5-min signed S3 URL); 403 for Admin & Super Admin | `backend/src/modules/documents/index/documents.ts` |
+| GET | `/accreditation/me` | Buyer/Seller (including `pending_accreditation`) | `backend/src/modules/accreditation/index/accreditation.ts` |
+| POST | `/accreditation/applications` | Buyer/Seller (including `pending_accreditation`), requires `accreditation` flag enabled | `backend/src/modules/accreditation/index/accreditation.ts` |
+
+### Super Admin (`/super-admin/*`, `role: ["super_admin"]`)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/super-admin/promotable-buyers` | Search standalone active Buyers eligible for promotion to Admin. |
+| GET | `/super-admin/admins` | List Admin accounts with granted permissions (`status`, `search`, `limit`, `offset`). |
+| POST | `/super-admin/admins` | Create an Admin account (0 initial permissions; optional password or automatic reset link email). |
+| POST | `/super-admin/admins/promote` | Promote a standalone active Buyer to Admin (0 permissions, revokes buyer sessions). |
+| GET | `/super-admin/admins/:id` | View Admin details and permissions. |
+| PATCH | `/super-admin/admins/:id` | Update Admin `name` and `phone` only (email locked; rejects self). |
+| POST | `/super-admin/admins/:id/reset-password` | Trigger Better Auth password reset link email for an active Admin. |
+| POST | `/super-admin/admins/:id/suspend` | Revoke Admin access (`suspended`) and terminate active sessions immediately. |
+| POST | `/super-admin/admins/:id/deactivate` | Soft-deactivate Admin account and terminate sessions (never hard-deletes). |
+| POST | `/super-admin/admins/:id/reactivate` | Restore suspended or deactivated Admin account to `active`. |
+| POST | `/super-admin/admins/:id/demote` | Demote Admin back to Buyer and clear all `admin_permissions`. |
+| POST | `/super-admin/admins/:id/permissions` | Grant 1+ permissions (`accreditation.review`, `reports.manage`, `users.warn`, `users.suspend`, `users.block`). |
+| PUT | `/super-admin/admins/:id/permissions` | Replace an Admin's permission set atomically. |
+| DELETE | `/super-admin/admins/:id/permissions` | Clear all permissions from an Admin. |
+| PATCH | `/super-admin/features/:key` | Toggle runtime feature flags (`accreditation`). |
+| GET | `/super-admin/audit-logs` | Read immutable system audit logs (`actorId`, `action`, `targetType`, `targetId`, `limit`, `offset`). |
+
+### Admin Operational (`/admin/*`, `super_admin` or `admin` with exact permission)
+
+| Method | Path | Required Permission | What it does |
+|---|---|---|---|
+| GET | `/admin/me` | Any Admin or Super Admin | Current session, effective permissions, and feature flag states. |
+| GET | `/admin/features` | Any Admin or Super Admin | Read feature flag states. |
+| GET | `/admin/performance` | Any Admin or Super Admin | Aggregate platform and automated trust metrics. |
+| GET | `/admin/accreditation` | `accreditation.review` + flag on (SA bypasses) | List accreditation applications. |
+| GET | `/admin/accreditation/:id` | `accreditation.review` + flag on (SA bypasses) | Application detail and attached document metadata. |
+| GET | `/admin/accreditation/:id/documents/:docId` | `accreditation.review` + flag on (SA bypasses) | 5-minute signed S3 URL for an attached application document. |
+| POST | `/admin/accreditation/:id/approve` | `accreditation.review` + flag on (SA bypasses) | Approve application and activate Buyer/Seller account. |
+| POST | `/admin/accreditation/:id/reject` | `accreditation.review` + flag on (SA bypasses) | Reject application with required `reviewNote` (applicant may resubmit). |
+| GET | `/admin/reports` | `reports.manage` | List `order_reports`. |
+| GET | `/admin/reports/:id` | `reports.manage` | Report detail, order context, and signed evidence URLs. |
+| PATCH | `/admin/reports/:id/status` | `reports.manage` | Update report status (including `in_review`), notes, and resolution. |
+| GET | `/admin/users` | Any of `reports.manage`, `users.warn`, `users.suspend`, `users.block` | List Buyers and Sellers (Admins & Super Admin excluded). |
+| GET | `/admin/users/:id` | Same 4-permission investigation guard | User investigation view, open `in_review` reports, trust standing, moderation history. |
+| GET | `/admin/users/:id/moderation-history` | Same 4-permission investigation guard | Paginated manual moderation history for a Buyer or Seller. |
+| POST | `/admin/users/:id/warn` | `users.warn` | Warn an active Buyer/Seller (requires an `in_review` report). |
+| POST | `/admin/users/:id/suspend` | `users.suspend` | Suspend an active Buyer/Seller for `durationHours` (requires an `in_review` report). |
+| POST | `/admin/users/:id/lift-suspension` | `users.suspend` | Lift an active timed suspension (cannot lift permanent blocks or deactivations). |
+| POST | `/admin/users/:id/block` | `users.block` | Block an active or suspended Buyer/Seller (requires an `in_review` report). |
+| POST | `/admin/users/:id/deactivate` | `users.block` | Deactivate an active or suspended Buyer/Seller (requires an `in_review` report). |
+| POST | `/admin/users/:id/lift-block` | `users.block` | Lift a permanent block or deactivation on a Buyer/Seller. |
+
+## Phase 2 Buyer & Seller Enhancements (2026-12-04)
+
+Apply `backend/drizzle/20261204003000_phase2_enhancements` before testing.
+
+### Listing Multi-Media (up to 9 combined photos and videos)
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/seller/product-media` | Seller | Stage/upload a photo (<=15 MB) or video (<=50 MB) for listing creation. |
+| GET | `/seller/products/:id/media` | Seller | List media attached to an owned listing (`maxCount: 9`). |
+| POST | `/seller/products/:id/media` | Seller | Upload and attach a photo or video directly to an owned listing. |
+| PATCH | `/seller/products/:id/media/reorder` | Seller | Body `{ "mediaIds": ["uuid", ...] }` updates `sortOrder`. |
+| DELETE | `/seller/products/:id/media/:mediaId` | Seller | Remove media item from DB and S3. |
+
+### Marketplace Sorting & Stall Media
+
+- `GET /marketplace/products` accepts `sortBy`: `recommended` (default), `lowest_price`, `newest`, or `nearest` (requires `latitude` and `longitude`).
+- `GET /marketplace/products/:id` returns `media[]` (images and videos) in addition to primary `imageUrl`.
+- `GET /marketplace/sellers/:id` returns `ownerName`, `media[]` (`seller_media`), and `rating` (`average`, `count`).
+
+### DB-Backed Buyer Cart (`/buyer/cart*`, `role: ["buyer"]`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/buyer/cart` | Load persisted cart items with live stock and seller info. |
+| POST | `/buyer/cart/items` | Body `{ "productId", "quantity" }`. Validates stock and prevents self-orders. |
+| PATCH | `/buyer/cart/items/:productId` | Body `{ "quantity" }`. Updates quantity (0 removes item). |
+| DELETE | `/buyer/cart/items/:productId` | Remove one product from cart. |
+| POST | `/buyer/cart/sync` | Body `{ "items": [{ "productId", "quantity" }] }`. Merges guest items on sign-in. |
+| DELETE | `/buyer/cart` | Clear all items in buyer's cart. |
+
+### Split Per-Product Reviews (Multi-Photo) & Seller Reviews
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/buyer/orders/:id/seller-review` | Buyer | Body `{ "serviceRating": 1-5, "review"?: string }`. Rates seller service separately. |
+| PATCH | `/buyer/orders/:id/seller-review` | Buyer | Edit seller review within 15 days. |
+| GET | `/buyer/orders/:id/item-reviews` | Buyer | List per-item `product_reviews` for an order. |
+| GET | `/buyer/products/:id/review-eligibility` | Buyer | Check if buyer has an eligible unreviewed completed purchase. |
+| POST | `/buyer/products/:id/reviews` | Buyer | Body `{ "orderId"?, "orderItemId"?, "rating": 1-5, "review"? }`. One per `orderItemId`. |
+| PATCH | `/buyer/product-reviews/:reviewId` | Buyer | Edit product review within 15 days. |
+| POST | `/buyer/product-reviews/:reviewId/photos` | Buyer | `multipart/form-data` `file` (up to 5 JPG/PNG/WebP photos, <=5 MB each). |
+| DELETE | `/buyer/product-reviews/:reviewId/photos/:photoId` | Buyer | Delete a photo within edit window. |
+| POST | `/seller/product-reviews/:id/reply` | Seller | Body `{ "response" }`. Reply to a per-product review. |

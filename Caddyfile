@@ -1,3 +1,4 @@
+# Domain variables ($WEB_DOMAIN, $API_DOMAIN, $N8N_DOMAIN) are loaded from ./caddy/.env via docker-compose.yml.
 (security_headers) {
     header {
         # HTTP Strict Transport Security (HSTS)
@@ -46,7 +47,7 @@
     }
 
     request_body {
-        max_size 25MB
+        max_size 60MB
     }
 
     reverse_proxy 127.0.0.1:3000 {

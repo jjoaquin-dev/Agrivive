@@ -13,7 +13,21 @@ import {
   doublePrecision,
 } from "drizzle-orm/pg-core";
 
-export const roleEnum = pgEnum("role", ["seller", "buyer", "admin", "stakeholder"]);
+import {
+  account_status_enum,
+  accreditation_status_enum,
+  admin_permission_enum,
+  roleEnum,
+  user_moderation_action_enum,
+} from "./schema-enums";
+
+export {
+  account_status_enum,
+  accreditation_status_enum,
+  admin_permission_enum,
+  roleEnum,
+  user_moderation_action_enum,
+};
 
 export const notification_device_platform_enum = pgEnum("notification_device_platform", [
   "android",
@@ -39,8 +53,12 @@ export const user = pgTable("user", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  phone: text("phone"),
   image: text("image"),
   role: roleEnum().array().default(["buyer"]),
+  accountStatus: account_status_enum("account_status").default("active").notNull(),
+  suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
+  statusReason: text("status_reason"),
   isActive: boolean("is_active").default(true).notNull(),
   lastActiveAt: timestamp("last_active_at", { withTimezone: true })
     .defaultNow()
@@ -219,6 +237,10 @@ export const sellers_product = pgTable("sellers_product", {
     .references(() => vegetable_catalog.id, { onDelete: "restrict" }),
   productName: text("product_name").notNull(),
   imagUrl: text("image_url"),
+  /** Optional seller text shown on the buyer product page. */
+  description: text("description"),
+  storageTip: text("storage_tip"),
+  bestFor: text("best_for"),
   productPrice: decimal("product_price", { precision: 10, scale: 2 }),
   basePrice: decimal("base_price", { precision: 10, scale: 2 }),
   /** Pesos taken off every 6 hours after the first Boost post, down to minimumPrice. */
@@ -544,12 +566,23 @@ export const order_reports = pgTable("order_reports", {
   subjectId: text("subject_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   reason: text("reason").notNull(),
   details: text("details").notNull(),
-  /** submitted | pending_corroboration | confirmed | rejected | disputed | overturned */
+  /** submitted | pending_corroboration | in_review | confirmed | rejected | resolved | dismissed | disputed | overturned */
   status: text("status").default("submitted").notNull(),
   resolution: text("resolution"),
+  adminNotes: text("admin_notes"),
+  assignedAdminId: text("assigned_admin_id").references(() => user.id, { onDelete: "set null" }),
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, (table) => [uniqueIndex("order_reports_order_reporter_unique").on(table.orderId, table.reporterId)]);
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+}, (table) => [
+  uniqueIndex("order_reports_order_reporter_unique").on(table.orderId, table.reporterId),
+  index("order_reports_subject_status_idx").on(table.subjectId, table.status),
+]);
 
 export const order_report_evidence = pgTable("order_report_evidence", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -918,3 +951,142 @@ export const seller_flags = pgTable("seller_flags", {
   uniqueIndex("seller_flags_one_open").on(table.sellerId, table.kind).where(sql`${table.closedAt} is null`),
   index("seller_flags_open_idx").on(table.kind, table.closedAt),
 ]);
+
+export const seller_media = pgTable(
+  "seller_media",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sellerId: text("seller_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** image | video */
+    mediaType: text("media_type").notNull(),
+    objectKey: text("object_key").notNull().unique(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("seller_media_seller_order_idx").on(table.sellerId, table.sortOrder, table.createdAt),
+  ],
+);
+
+export const listing_media = pgTable(
+  "listing_media",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => sellers_product.id, { onDelete: "cascade" }),
+    sellerId: text("seller_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** image | video */
+    mediaType: text("media_type").notNull(),
+    objectKey: text("object_key").notNull().unique(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("listing_media_product_order_idx").on(table.productId, table.sortOrder, table.createdAt),
+    index("listing_media_seller_idx").on(table.sellerId, table.createdAt),
+  ],
+);
+
+export const carts = pgTable(
+  "carts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    buyerId: text("buyer_id")
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+);
+
+export const cart_items = pgTable(
+  "cart_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    cartId: uuid("cart_id")
+      .notNull()
+      .references(() => carts.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => sellers_product.id, { onDelete: "cascade" }),
+    sellerId: text("seller_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    quantity: decimal("quantity", { precision: 10, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("cart_items_cart_product_unique").on(table.cartId, table.productId),
+    index("cart_items_cart_seller_idx").on(table.cartId, table.sellerId),
+  ],
+);
+
+export const product_reviews = pgTable(
+  "product_reviews",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    orderItemId: uuid("order_item_id")
+      .notNull()
+      .unique()
+      .references(() => ordered_items.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => sellers_product.id, { onDelete: "cascade" }),
+    buyerId: text("buyer_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sellerId: text("seller_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    rating: smallint("rating").notNull(),
+    review: text("review"),
+    sellerResponse: text("seller_response"),
+    ignoredAt: timestamp("ignored_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("product_reviews_product_created_idx").on(table.productId, table.createdAt),
+    index("product_reviews_order_buyer_idx").on(table.orderId, table.buyerId),
+  ],
+);
+
+export const product_review_media = pgTable(
+  "product_review_media",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reviewId: uuid("review_id")
+      .notNull()
+      .references(() => product_reviews.id, { onDelete: "cascade" }),
+    objectKey: text("object_key").notNull().unique(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("product_review_media_review_order_idx").on(table.reviewId, table.sortOrder, table.createdAt),
+  ],
+);
+
+export * from "./schema-admin";

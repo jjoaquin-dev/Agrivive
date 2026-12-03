@@ -1,34 +1,51 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { MessageSquare, Star } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RatingStars } from "@/src/components/RatingStars";
+import { getProductReviewEligibility } from "@/src/features/orders/api/orders";
 import { ApiError, isAbortError } from "@/src/lib/api";
+import { authClient } from "@/src/lib/auth-client";
 import { getProductReviews } from "../api/marketplace";
-import type { ProductReviewsResponse } from "../types";
+import type { ProductReviewEligibility, ProductReviewsResponse } from "../types";
+import { ProductReviewInlineForm } from "./ProductReviewInlineForm";
+import { ReviewFeedList } from "./ReviewFeedList";
 import { ReviewSummaryCard } from "./ReviewSummaryCard";
-import { formatDate } from "@/src/lib/format";
 
 export function ProductReviewsSection({ productId }: { productId: string }) {
+  const { data: session } = authClient.useSession();
+  const roles = ((session?.user as { role?: string[] } | undefined)?.role) ?? [];
+  const isBuyer = Boolean(session?.user && roles.includes("buyer"));
+
   const [data, setData] = useState<ProductReviewsResponse | null>(null);
+  const [eligibility, setEligibility] = useState<ProductReviewEligibility | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [starFilter, setStarFilter] = useState<number | null>(null);
+  const [notesOnly, setNotesOnly] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError("");
     try {
-      setData(await getProductReviews(productId, signal));
+      const reviews = await getProductReviews(productId, signal);
+      setData(reviews);
+      if (isBuyer) {
+        const elig = await getProductReviewEligibility(productId, signal).catch(() => null);
+        if (!signal?.aborted) setEligibility(elig);
+      } else {
+        setEligibility(null);
+      }
     } catch (reason) {
       if (isAbortError(reason)) return;
       setError(reason instanceof ApiError ? reason.message : "We could not load product reviews.");
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [productId]);
+  }, [isBuyer, productId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,20 +54,39 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
   }, [load]);
 
   return (
-    <section id="product-reviews" aria-labelledby="product-reviews-heading" className="space-y-4 scroll-mt-24">
-      <div className="flex items-center gap-2">
-        <Star aria-hidden="true" className="size-5 fill-amber-400 text-amber-400" />
-        <h2 id="product-reviews-heading" className="font-heading text-lg font-semibold text-agrivive-ink">
-          Product ratings and comments
-        </h2>
+    <section id="product-reviews" aria-labelledby="product-reviews-heading" className="space-y-5 scroll-mt-24">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="product-reviews-heading" className="font-heading text-xl font-bold tracking-tight text-agrivive-ink">
+            Product ratings and reviews
+          </h2>
+          <p className="mt-0.5 text-sm text-neutral-600">
+            Produce freshness and quality feedback from buyers who picked up this item.
+          </p>
+        </div>
+        {eligibility?.canReview && !showForm ? (
+          <Button type="button" onClick={() => setShowForm(true)} className="min-h-11 rounded-xl bg-agrivive-primary px-4 text-sm font-semibold text-white">
+            Rate this produce
+          </Button>
+        ) : null}
       </div>
 
-      <p className="text-xs text-muted-foreground">Buyers rate the produce from their order page after pickup. One rating covers every item in that order.</p>
+      {showForm && eligibility ? (
+        <ProductReviewInlineForm
+          productId={productId}
+          eligibility={eligibility}
+          onSubmitted={async () => { setShowForm(false); await load(); }}
+          onCancel={() => setShowForm(false)}
+        />
+      ) : null}
 
       {loading ? (
-        <div className="grid gap-6 md:grid-cols-[280px_minmax(0,1fr)]" aria-label="Loading product reviews">
-          <Skeleton className="h-44 rounded-2xl border border-agrivive-line bg-white" />
-          <Skeleton className="h-44 rounded-2xl border border-agrivive-line bg-white" />
+        <div className="space-y-4" aria-label="Loading product reviews">
+          <Skeleton className="h-32 rounded-2xl border border-agrivive-line bg-white" />
+          <div className="grid gap-4 md:grid-cols-2">
+            <Skeleton className="h-44 rounded-2xl border border-agrivive-line bg-white" />
+            <Skeleton className="h-44 rounded-2xl border border-agrivive-line bg-white" />
+          </div>
         </div>
       ) : error ? (
         <Alert variant="destructive" className="rounded-xl">
@@ -60,42 +96,44 @@ export function ProductReviewsSection({ productId }: { productId: string }) {
           </Button>
         </Alert>
       ) : data?.count ? (
-        <div className="grid gap-6 md:grid-cols-[280px_minmax(0,1fr)]">
-          <ReviewSummaryCard average={data.average} count={data.count} breakdown={data.breakdown} singular="rating" />
-          <div className="space-y-4">
-            {data.reviews.map((review) => (
-              <div key={review.id} className="rounded-2xl border border-agrivive-line bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">{review.buyerName}</span>
-                    <span className="rounded-full border border-[#CDE5BA] bg-agrivive-mist px-2 py-0.5 text-xs font-semibold text-agrivive-primary">
-                      Verified purchase
-                    </span>
-                  </div>
-                  <time className="text-xs text-muted-foreground" dateTime={review.createdAt}>
-                    {formatDate(review.createdAt, { month: "short", day: "numeric", year: "numeric" })}
-                  </time>
-                </div>
-                <div className="mt-2"><RatingStars rating={review.rating} /></div>
-                {review.review ? <p className="mt-2 text-sm leading-relaxed text-foreground/90">{review.review}</p> : null}
-                {review.photoUrl ? <img src={review.photoUrl} alt={`Photo from ${review.buyerName}`} loading="lazy" className="mt-3 h-28 w-28 rounded-xl border border-agrivive-line object-cover" /> : null}
-                {review.sellerResponse ? (
-                  <div className="mt-3 rounded-xl border border-agrivive-line bg-[#FAFAFA] p-3 text-xs">
-                    <div className="font-semibold text-agrivive-primary">Seller response</div>
-                    <p className="mt-1 leading-relaxed text-muted-foreground">{review.sellerResponse}</p>
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
+        <div className="space-y-4">
+          <ReviewSummaryCard
+            average={data.average}
+            count={data.count}
+            breakdown={data.breakdown}
+            singular="rating"
+            starFilter={starFilter}
+            onSelectStar={setStarFilter}
+            notesOnly={notesOnly}
+            onToggleNotesOnly={() => setNotesOnly((v) => !v)}
+            notesCount={data.reviews.filter((r) => Boolean(r.review?.trim() || r.sellerResponse?.trim() || r.photoUrls?.length || r.photoUrl)).length}
+          />
+          <ReviewFeedList
+            reviews={data.reviews
+              .filter((r) => {
+                const hasNote = Boolean(r.review?.trim() || r.sellerResponse?.trim() || r.photoUrls?.length || r.photoUrl);
+                return (starFilter === null || r.rating === starFilter) && (!notesOnly || hasNote);
+              })
+              .map((r) => ({
+                id: r.id,
+                buyerName: r.buyerName,
+                rating: r.rating,
+                review: r.review,
+                sellerResponse: r.sellerResponse,
+                createdAt: r.createdAt,
+                photos: r.photoUrls?.length ? r.photoUrls : (r.photoUrl ? [r.photoUrl] : []),
+              }))}
+            verifiedLabel="Verified purchase"
+            onClearFilters={() => { setStarFilter(null); setNotesOnly(false); }}
+          />
         </div>
       ) : (
-        <div className="rounded-2xl border border-agrivive-line bg-white p-6 text-center shadow-sm">
+        <div className="rounded-2xl border border-agrivive-line bg-white p-6 text-center">
           <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-agrivive-mist text-agrivive-primary">
-            <MessageSquare className="size-5" />
+            <MessageSquare className="size-5" aria-hidden="true" />
           </div>
-          <p className="mt-3 text-sm font-semibold text-agrivive-ink">No product ratings yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">Buyers can rate the produce after pickup is complete.</p>
+          <p className="mt-3 text-sm font-semibold text-agrivive-ink">No product reviews yet</p>
+          <p className="mt-1 text-xs text-neutral-600">Buyers who completed a pickup can rate and review this produce.</p>
         </div>
       )}
     </section>

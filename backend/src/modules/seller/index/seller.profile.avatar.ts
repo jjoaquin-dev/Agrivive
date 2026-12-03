@@ -16,6 +16,6 @@ export const sellerProfileAvatarRoute = new Elysia().use(sessionAuth)
       return status(500, { message: (error as any)?.message || "Failed to upload avatar" });
     }
   }, {
-    role: ["seller"],
+    role: ["seller", "buyer"],
     body: sellerProfileAvatarModel,
   });

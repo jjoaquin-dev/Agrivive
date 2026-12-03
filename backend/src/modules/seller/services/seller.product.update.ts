@@ -9,6 +9,7 @@ import { validateProductImageReference } from "../../../utils/product-image";
 import { normalizeVegetableName } from "../../../utils/vegetable-identity";
 import type { SellerProductUpdate } from "../model/seller.product";
 import { validatePriceReductionConfig } from "../../../utils/price-reduction";
+import { aboutFieldsToSave } from "../../../utils/product-about";
 import { queueFirstPublicListing, queueSellerListingEvent } from "../../../utils/seller-listing-event";
 import { sendSellerListingNotices } from "../../../jobs/send-seller-listing-notices";
 
@@ -34,8 +35,8 @@ export async function updateSellerProduct(sellerId: string, productId: string, b
       : (current.minimumPrice === null ? null : Number(current.minimumPrice));
     if (pricingChanged) validatePriceReductionConfig(basePrice, reductionAmount, minimumPrice);
     const initializingLegacy = current.isActive && !current.originalQty && Number(current.productQty) > 0;
-    let catalog: { id: string; filipinoName: string; category: "Leafy Greens" | "Root Vegetables" | "Bulb Vegetables" | "Stem Vegetables" | "Flower Vegetables" | "Fruit Vegetables" | "Pod Vegetables" | "Tuber Vegetables" | "Seed Vegetables" } | null = null;
-    if (body.catalogId !== undefined) {
+    let identityPatch: Partial<typeof sellers_product.$inferInsert> = {};
+    if (body.catalogId) {
       const [selectedCatalog] = await tx.select({
         id: vegetable_catalog.id,
         filipinoName: vegetable_catalog.filipinoName,
@@ -46,16 +47,23 @@ export async function updateSellerProduct(sellerId: string, productId: string, b
         eq(vegetable_catalog.reviewStatus, "approved"),
       )).limit(1);
       if (!selectedCatalog) throw new OrderError(400, "Choose an active vegetable from the catalog");
-      catalog = selectedCatalog;
+      identityPatch = {
+        vegetableCatalogId: selectedCatalog.id,
+        productName: selectedCatalog.filipinoName.trim(),
+        productType: selectedCatalog.category,
+      };
+    } else if (body.catalogId === null || body.productName !== undefined || body.productType !== undefined) {
+      const customName = body.productName !== undefined ? body.productName.replace(/\s+/g, " ").trim() : current.productName;
+      if (customName.length < 2) throw new OrderError(400, "Enter a vegetable name with at least 2 characters");
+      identityPatch = {
+        ...(body.catalogId === null ? { vegetableCatalogId: null } : {}),
+        ...(body.productName !== undefined ? { productName: customName } : {}),
+        ...(body.productType !== undefined ? { productType: body.productType } : {}),
+      };
     }
-    const name = catalog?.filipinoName.trim();
     const now = new Date();
     const [updatedProduct] = await tx.update(sellers_product).set({
-      ...(catalog ? {
-        vegetableCatalogId: catalog.id,
-        productName: name,
-        productType: catalog.category,
-      } : {}),
+      ...identityPatch,
       ...(body.imagUrl !== undefined ? { imagUrl: body.imagUrl } : {}),
       ...(pricingChanged ? {
         productPrice: basePrice.toString(),
@@ -66,6 +74,7 @@ export async function updateSellerProduct(sellerId: string, productId: string, b
         priceReductionPeriodsApplied: 0,
       } : {}),
       ...(body.lowStockThreshold !== undefined ? { lowStockThreshold: body.lowStockThreshold?.toString() ?? null } : {}),
+      ...aboutFieldsToSave(body),
       ...(body.isMarketable !== undefined ? { isMarketable: body.isMarketable } : {}),
       ...(initializingLegacy ? {
         originalQty: current.productQty,

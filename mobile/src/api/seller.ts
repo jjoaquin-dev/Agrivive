@@ -10,6 +10,8 @@ export interface SellerProfile {
   latitude: number | null;
   longitude: number | null;
   phoneNumber: string | null;
+  pickupInstructions?: string | null;
+  pickupWithinMinutes?: number;
   isCurrent: boolean;
   createdAt: string;
   updatedAt: string;
@@ -44,6 +46,7 @@ export interface SellerProfileCreateInput {
   latitude: number;
   longitude: number;
   phoneNumber: string;
+  pickupInstructions?: string | null;
 }
 
 export interface SellerProfileUpdateInput {
@@ -52,6 +55,7 @@ export interface SellerProfileUpdateInput {
   latitude?: number;
   longitude?: number;
   phoneNumber?: string;
+  pickupInstructions?: string | null;
 }
 
 export async function fetchSellerSetup(): Promise<SellerSetupResponse> {

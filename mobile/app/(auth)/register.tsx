@@ -197,7 +197,7 @@ export default function RegisterScreen() {
       }
 
       try {
-        await apiFetch<any>("/auth/register-role", {
+        const regRes = await apiFetch<{ accreditationRequired?: boolean }>("/auth/register-role", {
           method: "POST",
           headers: await recaptchaHeaders("sign_up"),
           body: JSON.stringify({
@@ -209,6 +209,15 @@ export default function RegisterScreen() {
             termsVersion: LEGAL_VERSION,
           }),
         });
+
+        if (regRes?.accreditationRequired) {
+          await authClient.signIn.email(
+            { email: cleanEmail, password },
+            { headers: await recaptchaHeaders("sign_in") },
+          );
+          router.replace("/(auth)/accreditation");
+          return;
+        }
 
         router.replace({
           pathname: "/(auth)/verify-email",

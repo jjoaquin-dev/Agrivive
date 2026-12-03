@@ -60,9 +60,9 @@ export function MarketplaceSellerSection(props: MarketplaceSellerSectionProps) {
       <div aria-hidden="true" className="pointer-events-none absolute -top-12 right-1/4 size-60 rounded-full bg-[#C6C736]/4 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-16 -right-16 size-72 rounded-full bg-agrivive-primary/3 blur-3xl" />
 
-      <div className="relative z-10 grid gap-6 lg:grid-cols-[352px_1fr] lg:items-stretch">
+      <div className="relative z-10 grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
         {/* Left Column: Stall Hub Selector */}
-        <div className="flex flex-col px-1">
+        <div className="flex flex-col px-1 lg:max-h-[640px]">
           <div>
             <p className="type-eyebrow text-agrivive-primary">
               Near you
@@ -76,7 +76,7 @@ export function MarketplaceSellerSection(props: MarketplaceSellerSectionProps) {
             Select a pin or a seller card to compare pickup spots and available produce.
           </p>
 
-          <div className="mt-4 space-y-2.5">
+          <div className="mt-4 space-y-2.5 lg:flex-1 lg:overflow-y-auto lg:pr-1">
             {props.loading && sellerList.length === 0 ? (
               <div className="space-y-2.5">
                 {[1, 2, 3].map((i) => (
@@ -164,13 +164,13 @@ export function MarketplaceSellerSection(props: MarketplaceSellerSectionProps) {
           </div>
         </div>
 
-        {/* Right Column: Embedded Map aligned with Near you and 3rd card */}
-        <div className="relative isolate z-0 flex h-full min-h-[350px] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-agrivive-paper shadow-sm">
+        {/* Right Column: Embedded Map aligned with Near you and stall list */}
+        <div className="relative isolate z-0 flex h-[460px] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-agrivive-paper shadow-sm sm:h-[560px] lg:h-[640px]">
           {/* Map Top-Right Expand Overlay Button */}
           <button
             type="button"
             onClick={() => setIsModalOpen(true)}
-            className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-neutral-200/90 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-agrivive-ink shadow-sm backdrop-blur-xs transition hover:bg-white hover:text-agrivive-primary hover:shadow-md active:scale-95 cursor-pointer"
+            className="absolute top-3 right-3 z-10 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-neutral-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-agrivive-ink shadow-sm backdrop-blur-xs transition hover:bg-white hover:text-agrivive-primary hover:shadow-md active:scale-95 cursor-pointer"
             title="Expand map in full modal view"
           >
             <Maximize2 className="size-3.5 text-agrivive-primary" />
@@ -180,7 +180,7 @@ export function MarketplaceSellerSection(props: MarketplaceSellerSectionProps) {
           <InteractiveSellerMap
             {...props}
             hideHeader
-            mapHeightClassName="h-full min-h-[350px] w-full"
+            mapHeightClassName="h-[460px] w-full bg-agrivive-background sm:h-[560px] lg:h-[640px]"
           />
         </div>
       </div>

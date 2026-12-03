@@ -2,7 +2,7 @@ import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { sellers_product } from "../../../db/schema";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
-import { getProductImageDisplayUrl } from "../../../utils/product-image";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { readSellerProductPriceDrop } from "./seller.product.price-reduction";
 import { readProductBoostChips } from "./seller.product.list.boost";
 
@@ -51,15 +51,22 @@ export async function listSellerProducts(sellerId: string, limit = 20, cursor?: 
       .from(sellers_product)
       .where(eq(sellers_product.userId, sellerId));
 
-    const boostChips = await readProductBoostChips(tx, updatedProducts.flatMap((product) => (product ? [product.id] : [])));
+    const validProducts = updatedProducts.filter((product): product is NonNullable<typeof product> => product !== null);
+    const productIds = validProducts.map((product) => product.id);
+    const [boostChips, mediaByProduct] = await Promise.all([
+      readProductBoostChips(tx, productIds),
+      readListingMediaMap(productIds),
+    ]);
     const items = await Promise.all(
-      updatedProducts
-        .filter((product): product is NonNullable<typeof product> => product !== null)
-        .map(async (product) => ({
+      validProducts.map(async (product) => {
+        const media = mediaByProduct.get(product.id) ?? [];
+        return {
           ...product,
-          displayImageUrl: await getProductImageDisplayUrl(product.imagUrl, sellerId),
+          displayImageUrl: await resolvePrimaryListingImage(media, product.imagUrl, sellerId),
+          media,
           boost: boostChips.get(product.id) ?? null,
-        })),
+        };
+      }),
     );
 
     return {

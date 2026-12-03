@@ -3,6 +3,8 @@ import type {
   BuyerOrder,
   BuyerOrderResponse,
   BuyerOrderReview,
+  ProductItemReview,
+  ProductReviewEligibility,
 } from "@/src/features/marketplace/types";
 
 export function listBuyerOrders(cursor?: string, signal?: AbortSignal) {
@@ -55,6 +57,72 @@ export function uploadBuyerReviewPhoto(orderId: string, file: File) {
   const body = new FormData();
   body.append("file", file);
   return apiRequest<BuyerOrderReview>(`/buyer/orders/${encodeURIComponent(orderId)}/review/photo`, { method: "POST", body });
+}
+
+export type SellerReviewInput = { serviceRating: number; review: string };
+
+export function createBuyerSellerReview(orderId: string, input: SellerReviewInput) {
+  return apiRequest<BuyerOrderReview>(`/buyer/orders/${encodeURIComponent(orderId)}/seller-review`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function editBuyerSellerReview(orderId: string, input: SellerReviewInput) {
+  return apiRequest<BuyerOrderReview>(`/buyer/orders/${encodeURIComponent(orderId)}/seller-review`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function listBuyerOrderItemReviews(orderId: string, signal?: AbortSignal) {
+  return apiRequest<{ reviews: ProductItemReview[] }>(
+    `/buyer/orders/${encodeURIComponent(orderId)}/item-reviews`,
+    { signal },
+  );
+}
+
+export function getProductReviewEligibility(productId: string, signal?: AbortSignal) {
+  return apiRequest<ProductReviewEligibility>(
+    `/buyer/products/${encodeURIComponent(productId)}/review-eligibility`,
+    { signal },
+  );
+}
+
+export function createBuyerProductReview(
+  productId: string,
+  input: { orderId?: string; orderItemId?: string; rating: number; review?: string },
+) {
+  return apiRequest<ProductItemReview>(`/buyer/products/${encodeURIComponent(productId)}/reviews`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function editBuyerProductReview(
+  reviewId: string,
+  input: { rating?: number; review?: string },
+) {
+  return apiRequest<ProductItemReview>(`/buyer/product-reviews/${encodeURIComponent(reviewId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function addBuyerProductReviewPhoto(reviewId: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return apiRequest<ProductItemReview>(
+    `/buyer/product-reviews/${encodeURIComponent(reviewId)}/photos`,
+    { method: "POST", body },
+  );
+}
+
+export function deleteBuyerProductReviewPhoto(reviewId: string, photoId: string) {
+  return apiRequest<ProductItemReview>(
+    `/buyer/product-reviews/${encodeURIComponent(reviewId)}/photos/${encodeURIComponent(photoId)}`,
+    { method: "DELETE" },
+  );
 }
 
 export type ExcuseReason = "rain" | "sick" | "no_transport" | "other";

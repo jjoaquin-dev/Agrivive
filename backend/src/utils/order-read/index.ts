@@ -3,7 +3,7 @@ import { db } from "../../db";
 import { ordered_items, orders, sellers_product } from "../../db/schema";
 import { issueOrderQr } from "../order-qr";
 import { OrderError, type OrderSide, type OrderStatus } from "../order-types";
-import { getProductImageDisplayUrl } from "../product-image";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../listing-media";
 import { pickupFields } from "../pickup/progress";
 import { readOrderDetailExtras } from "../pickup/order-extras";
 
@@ -17,12 +17,13 @@ type OrderItemRow = {
 };
 
 async function orderView(row: OrderRow, items: OrderItemRow[], side: OrderSide) {
+  const mediaByProduct = await readListingMediaMap(items.map(({ item }) => item.productId));
   const displayItems = await Promise.all(items.map(async ({ item, imageUrl, productType, sellerId }) => ({
     id: item.id,
     productId: item.productId,
     productName: item.productName,
     productType,
-    imageUrl: await getProductImageDisplayUrl(imageUrl, sellerId),
+    imageUrl: await resolvePrimaryListingImage(mediaByProduct.get(item.productId) ?? [], imageUrl, sellerId),
     scalingType: item.scalingType,
     quantity: item.quantity,
     unitPrice: item.unitPrice,

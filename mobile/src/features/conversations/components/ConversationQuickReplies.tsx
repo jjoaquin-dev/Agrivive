@@ -38,7 +38,9 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 0,
     flexShrink: 0,
-    backgroundColor: "#FDFDFD",
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
   container: {
     paddingHorizontal: spacing.base,
@@ -47,7 +49,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
-    minHeight: 40,
+    minHeight: 38,
     flexShrink: 0,
     borderWidth: 1,
     borderColor: "#DDEBCB",
@@ -62,7 +64,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: fonts.body.medium,
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 18,
     includeFontPadding: false,
     color: colors.primaryPressed,

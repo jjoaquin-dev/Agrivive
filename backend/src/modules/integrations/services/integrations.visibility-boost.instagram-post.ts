@@ -7,9 +7,9 @@ import { boostCaptionText } from "./integrations.visibility-boost.caption";
 import { getVisibilityBoostContext } from "./integrations.visibility-boost.context";
 import { claimInstagramPost } from "./integrations.visibility-boost.instagram-claim";
 import { finishInstagramPost } from "./integrations.visibility-boost.instagram-finish";
-import { publishInstagramPhoto } from "./integrations.social-publish-instagram";
+import { publishInstagramMedia } from "./integrations.social-publish-instagram";
 
-/** Posts one Boost photo to the Agrivive Instagram account. The result is kept apart from Facebook's. */
+/** Posts all Boost photos and videos to the Agrivive Instagram account. The result is kept apart from Facebook's. */
 export async function postVisibilityBoostToInstagram(boostId: string, body: VisibilityBoostFacebookPostBody) {
   const context = await getVisibilityBoostContext(boostId);
   const [boost] = await db.select({ createdAt: seller_visibility_boosts.createdAt })
@@ -26,9 +26,9 @@ export async function postVisibilityBoostToInstagram(boostId: string, body: Visi
     return { posted: false, alreadyPosted: true, instagramPostId: claim.saved.instagramPostId, postUrl: claim.saved.postUrl };
   }
 
-  let result: Awaited<ReturnType<typeof publishInstagramPhoto>>;
+  let result: Awaited<ReturnType<typeof publishInstagramMedia>>;
   try {
-    result = await publishInstagramPhoto(context.product.imageUrl, caption);
+    result = await publishInstagramMedia(context.product.media, caption);
   } catch (error) {
     await finishInstagramPost(claim.logId, { status: "failed" })
       .catch((logError) => console.error("Failed to store instagram post log", logError));

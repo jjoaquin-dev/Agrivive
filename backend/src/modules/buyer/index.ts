@@ -5,6 +5,7 @@ import { buyerOrderGetRoute } from "./index/buyer.order.get";
 import { buyerOrderCancelRoute } from "./index/buyer.order.cancel";
 import { buyerInquiryRoute } from "./index/buyer.order.inquiry";
 import { buyerReviewRoute } from "./index/buyer.order.review";
+import { buyerProductReviewRoute } from "./index/buyer.product.review";
 import { buyerReportRoute } from "./index/buyer.order.report";
 import { buyerNoticesRoute } from "./index/buyer.notices.list";
 import { buyerNoticeReadRoute } from "./index/buyer.notices.read";
@@ -16,14 +17,16 @@ import { buyerWishlistListRoute } from "./index/buyer.wishlist.list";
 import { buyerWishlistSaveRoute } from "./index/buyer.wishlist.save";
 import { buyerWishlistRemoveRoute } from "./index/buyer.wishlist.remove";
 import { buyerSellerFollowRoute } from "./index/buyer.seller.follow";
+import { buyerCartRoute } from "./index/buyer.cart";
 
-export const buyerRoute = new Elysia({ prefix: "/buyer" })
+export const buyerRoute: Elysia<"/buyer"> = new Elysia({ prefix: "/buyer" })
   .use(buyerProfileReadRoute)
   .use(buyerProfileAvatarRoute)
   .use(buyerWishlistListRoute)
   .use(buyerWishlistSaveRoute)
   .use(buyerWishlistRemoveRoute)
   .use(buyerSellerFollowRoute)
+  .use(buyerCartRoute)
   .use(buyerCheckoutCreateRoute)
   .use(buyerOrderCreateRoute)
   .use(buyerOrderListRoute)
@@ -32,6 +35,7 @@ export const buyerRoute = new Elysia({ prefix: "/buyer" })
   .use(buyerInquiryRoute)
   .use(buyerProductInquiryRoute)
   .use(buyerReviewRoute)
+  .use(buyerProductReviewRoute)
   .use(buyerReportRoute)
   .use(buyerNoticesRoute)
-  .use(buyerNoticeReadRoute);
+  .use(buyerNoticeReadRoute) as unknown as Elysia<"/buyer">;

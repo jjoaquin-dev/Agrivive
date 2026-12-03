@@ -79,8 +79,6 @@ export default function SellerMessagesScreen() {
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <MessagesHeader
         unreadCount={totalDirectUnread}
-        searchOpen={filters.searchOpen}
-        onToggleSearch={() => filters.setSearchOpen((prev) => !prev)}
         searchQuery={filters.searchQuery}
         onChangeSearchQuery={filters.setSearchQuery}
         onOpenSort={() => filters.setSortSheetOpen(true)}

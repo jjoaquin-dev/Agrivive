@@ -1,27 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, ChevronRight, Phone, Store, User } from "lucide-react";
+import { Clock, MapPin, ReceiptText, Store, X } from "lucide-react";
+import { getMarketplaceSeller } from "../../marketplace/api/marketplace";
+import type { MarketplaceSellerProfile } from "../../marketplace/types";
 import type { ConversationLaunchContext } from "../types";
 import type { Conversation } from "../api";
 import { ConversationStateButtons } from "./ConversationStateActions";
 import { formatPeso } from "@/src/lib/money";
 
+function formatMinutes(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const period = h >= 12 ? "PM" : "AM";
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+function todayHoursLabel(hours?: MarketplaceSellerProfile["openingHours"]) {
+  if (!hours?.length) return null;
+  const weekday = new Date().getDay();
+  const entry = hours.find((h) => h.weekday === weekday);
+  if (!entry) return null;
+  if (entry.isClosed) return "Closed today";
+  return `${formatMinutes(entry.opensMinute)} - ${formatMinutes(entry.closesMinute)}`;
+}
+
 export function ConversationDetailsPanel({
   context,
   conversation,
   onStateChanged,
+  onClose,
   className = "",
 }: {
   context: ConversationLaunchContext;
   conversation?: Conversation | null;
   onStateChanged?: () => void;
+  onClose?: () => void;
   className?: string;
 }) {
   const [avatarFailed, setAvatarFailed] = useState(false);
-  const shopName = context.sellerShopName || context.sellerName || "Market Stall";
+  const [sellerProfile, setSellerProfile] = useState<MarketplaceSellerProfile | null>(null);
+  const shopName = sellerProfile?.shopName || context.sellerShopName || context.sellerName || "Market Stall";
   const initials = shopName
     .split(" ")
     .map((w) => w[0])
@@ -29,143 +51,143 @@ export function ConversationDetailsPanel({
     .slice(0, 2)
     .toUpperCase();
 
-  const stallId = `STALL-${context.sellerId.slice(0, 6).toUpperCase()}`;
+  useEffect(() => {
+    setAvatarFailed(false);
+    setSellerProfile(null);
+    const controller = new AbortController();
+    void getMarketplaceSeller(context.sellerId, controller.signal)
+      .then((profile) => {
+        if (!controller.signal.aborted) setSellerProfile(profile);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [context.sellerId]);
+
+  const hoursText = todayHoursLabel(sellerProfile?.openingHours);
+  const avatarSrc = sellerProfile?.image || context.sellerImage;
 
   return (
     <aside
       data-lenis-prevent
-      className={`flex h-full w-full flex-col overflow-y-auto rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-sm ${className}`}
+      className={`flex h-full w-full flex-col overflow-y-auto bg-white p-5 ${className}`}
       aria-label="Conversation details"
     >
-      {/* Vendor Profile Hero */}
-      <div className="flex flex-col items-center pt-2 pb-4 text-center">
-        <div className="relative size-20">
-          <div className="size-full overflow-hidden rounded-full border border-neutral-200/80 shadow-sm">
-            {context.sellerImage && !avatarFailed ? (
-              <Image
-                src={context.sellerImage}
-                alt={shopName}
-                fill
-                className="object-cover"
-                unoptimized
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <div className="flex size-full items-center justify-center bg-[#F3F4F6] font-heading text-lg font-bold text-neutral-700">
-                {initials}
-              </div>
-            )}
-          </div>
-          <span className="absolute bottom-0.5 right-0.5 size-4 rounded-full border-2 border-white bg-green-600" />
-        </div>
-
-        <h4 className="mt-3 font-heading text-lg font-bold text-neutral-900">{shopName}</h4>
-        <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-green-600">
-          <Check className="size-3.5" />
-          <span>Verified vendor</span>
-        </p>
-        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-neutral-500 font-medium">
-          <Phone className="size-3.5 text-neutral-400" />
-          <span>+63 912-345-6789</span>
-        </p>
-
-        {/* Quick Action Button */}
-        <div className="mt-4 w-full">
-          <Link
-            href={`/sellers/${context.sellerId}`}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white py-2.5 text-xs font-bold text-neutral-900 transition hover:bg-neutral-50 shadow-sm"
+      {onClose ? (
+        <div className="mb-3 flex items-center justify-between border-b border-agrivive-border pb-3">
+          <span className="font-heading text-sm font-bold text-agrivive-text">Stall &amp; Chat Details</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close details"
+            className="flex size-10 items-center justify-center rounded-full text-agrivive-muted hover:bg-agrivive-background hover:text-agrivive-text"
           >
-            <User className="size-3.5 text-neutral-600" />
-            <span>Profile</span>
-          </Link>
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      <div className="flex flex-col items-center border-b border-agrivive-border pb-5 text-center">
+        <div className="relative size-18 overflow-hidden rounded-full border border-agrivive-border bg-agrivive-mist">
+          {avatarSrc && !avatarFailed ? (
+            <Image
+              src={avatarSrc}
+              alt={shopName}
+              fill
+              className="object-cover"
+              unoptimized
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <div className="flex size-full items-center justify-center font-heading text-lg font-bold text-agrivive-primary">
+              {initials}
+            </div>
+          )}
         </div>
 
+        <h3 className="mt-3 font-heading text-base font-bold text-agrivive-text">{shopName}</h3>
+        <Link
+          href={`/sellers/${context.sellerId}`}
+          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-agrivive-border bg-white px-4 text-xs font-semibold text-agrivive-text transition-colors hover:border-agrivive-primary hover:bg-agrivive-mist"
+        >
+          <Store className="size-4 text-agrivive-primary" aria-hidden="true" />
+          <span>View Stall Profile</span>
+        </Link>
       </div>
 
-      <div className="h-px bg-neutral-100 my-2" />
-
-      {/* Stall Information Section */}
-      <div className="py-2.5">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-neutral-400">
-            Stall Information
-          </span>
-          <ChevronRight className="size-3.5 text-neutral-400" />
+      {sellerProfile ? (
+        <div className="space-y-3 border-b border-agrivive-border py-4 text-xs">
+          <p className="font-heading text-xs font-bold uppercase tracking-wider text-agrivive-muted">
+            Stall Info
+          </p>
+          {sellerProfile.detailAddress ? (
+            <div className="flex items-start gap-2.5 text-agrivive-text">
+              <MapPin className="mt-0.5 size-4 shrink-0 text-agrivive-primary" aria-hidden="true" />
+              <span>{sellerProfile.detailAddress}</span>
+            </div>
+          ) : null}
+          {hoursText ? (
+            <div className="flex items-start gap-2.5 text-agrivive-text">
+              <Clock className="mt-0.5 size-4 shrink-0 text-agrivive-primary" aria-hidden="true" />
+              <span>Today: {hoursText}</span>
+            </div>
+          ) : null}
+          {sellerProfile.pickupInstructions ? (
+            <div className="rounded-xl border border-agrivive-border bg-[#FAF9F6] p-3 text-xs leading-relaxed text-agrivive-muted">
+              <span className="block font-semibold text-agrivive-text">Pickup note</span>
+              {sellerProfile.pickupInstructions}
+            </div>
+          ) : null}
         </div>
-        <div className="space-y-2.5 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-neutral-400">Stall ID</span>
-            <span className="font-semibold text-neutral-900">{stallId}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-neutral-400">Location</span>
-            <span className="font-medium text-neutral-700">Bankerohan Market</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-neutral-400">City</span>
-            <span className="font-medium text-neutral-700">Davao City</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-neutral-400">Status</span>
-            <span className="inline-flex items-center gap-1.5 font-bold text-green-600">
-              <span className="size-2 rounded-full bg-green-600" />
-              <span>Verified Stall</span>
-            </span>
-          </div>
-        </div>
-      </div>
+      ) : null}
 
-      <div className="h-px bg-neutral-100 my-2" />
-
-      {/* Inquired Produce Section */}
-      {context.productId && (
-        <div className="py-2.5">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-neutral-400">
-              Inquired Produce
+      {(context.productId || conversation?.orderId) ? (
+        <div className="border-b border-agrivive-border py-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="font-heading text-xs font-bold uppercase tracking-wider text-agrivive-muted">
+              {conversation?.orderId ? "Order" : "Inquired Produce"}
             </span>
             <Link
-              href={`/marketplace/${context.productId}`}
-              className="text-xs font-bold text-green-600 hover:underline"
+              href={conversation?.orderId ? `/orders/${conversation.orderId}` : `/marketplace/${context.productId}`}
+              className="text-xs font-semibold text-agrivive-primary hover:underline"
             >
-              VIEW &gt;
+              Open
             </Link>
           </div>
           <Link
-            href={`/marketplace/${context.productId}`}
-            className="flex items-center gap-3 rounded-2xl border border-neutral-100 bg-agrivive-wash p-2.5 transition hover:bg-[#F3F4F6]"
+            href={conversation?.orderId ? `/orders/${conversation.orderId}` : `/marketplace/${context.productId}`}
+            className="flex items-center gap-3 rounded-xl border border-agrivive-border bg-[#FAF9F6] p-2.5 transition-colors hover:bg-agrivive-mist/50"
           >
-            <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-neutral-200/80 bg-white flex items-center justify-center">
+            <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-agrivive-border bg-white">
               {context.productImageUrl ? (
                 <img src={context.productImageUrl} alt="" className="size-full object-cover" />
+              ) : conversation?.orderId ? (
+                <ReceiptText className="size-5 text-agrivive-primary" aria-hidden="true" />
               ) : (
-                <Store className="size-5 text-green-600" />
+                <Store className="size-5 text-agrivive-primary" aria-hidden="true" />
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-neutral-900">
-                {context.productName || "Fresh Produce"}
+              <p className="truncate text-xs font-bold text-agrivive-text">
+                {context.productName || (conversation?.orderId ? `Order #${conversation.orderId.slice(0, 8).toUpperCase()}` : "Fresh Produce")}
               </p>
-              <div className="flex items-center gap-1.5 text-xs text-neutral-500">
-                {context.productPrice != null && (
-                  <span className="font-semibold text-neutral-700">
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-agrivive-muted">
+                {context.productPrice != null ? (
+                  <span className="font-semibold text-agrivive-text">
                     {formatPeso(context.productPrice)}
                     {context.scalingType ? `/${context.scalingType}` : ""}
                   </span>
-                )}
-                {context.productQty != null && (
-                  <span>• {Number(context.productQty) > 0 ? `${Number(context.productQty)} ${context.scalingType || "unit"}` : "Sold out"}</span>
-                )}
+                ) : null}
+                {context.productQty != null ? (
+                  <span>· {Number(context.productQty) > 0 ? `${Number(context.productQty)} ${context.scalingType || "unit"}` : "Sold out"}</span>
+                ) : null}
               </div>
             </div>
-            <span className="size-2 rounded-full bg-green-600 shrink-0" />
           </Link>
         </div>
-      )}
+      ) : null}
 
-      {/* Archive and block for this chat */}
       {conversation && onStateChanged ? (
-        <div className="mt-2 w-full">
+        <div className="pt-4">
           <ConversationStateButtons conversation={conversation} onChanged={onStateChanged} />
         </div>
       ) : null}

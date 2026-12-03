@@ -1,12 +1,16 @@
 import { APIError, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { db } from "../../db/index"; // your drizzle instance
+import { db } from "../../db/index";
 import * as schema from "../../db/schema";
 import { bearer, captcha, emailOTP, twoFactor } from "better-auth/plugins";
-import { sendAuthCode } from "../../utils/email";
+import { sendAuthCode, sendEmail } from "../../utils/email";
 import { expo } from "@better-auth/expo";
 import { readLoginBlock } from "../../utils/trust/read-login-block";
 import { isRecaptchaEnabled, recaptchaMinScore } from "../../utils/recaptcha";
+import { isFeatureEnabled } from "../../utils/feature-flags";
+import { resolveWebAppBaseUrl } from "../../utils/admin-access";
+
+const webBaseUrl = resolveWebAppBaseUrl();
 
 export const auth = betterAuth({
   basePath: "/api/auth",
@@ -25,6 +29,7 @@ export const auth = betterAuth({
   },
   trustedOrigins: [
     "agrivive://",
+    webBaseUrl,
     ...(process.env.NODE_ENV !== "production"
       ? [
           "exp://",
@@ -45,7 +50,7 @@ export const auth = betterAuth({
       .filter(Boolean),
   ],
   database: drizzleAdapter(db, {
-    provider: "pg", // or "mysql", "sqlite"
+    provider: "pg",
     schema,
   }),
   socialProviders:
@@ -66,8 +71,12 @@ export const auth = betterAuth({
       disableSignUp: true,
       overrideDefaultEmailVerification: true,
       storeOTP: "hashed",
-      sendVerificationOTP: ({ email, otp, type }) =>
-        sendAuthCode(email, otp, type),
+      sendVerificationOTP: async ({ email, otp, type }) => {
+        if (type === "email-verification" && (await isFeatureEnabled("accreditation"))) {
+          return;
+        }
+        return sendAuthCode(email, otp, type);
+      },
     }),
     twoFactor({ issuer: "Agrivive" }),
     ...(isRecaptchaEnabled()
@@ -94,6 +103,19 @@ export const auth = betterAuth({
         returned: true,
         input: false,
       },
+      accountStatus: {
+        defaultValue: "active",
+        type: "string",
+        required: true,
+        returned: true,
+        input: false,
+      },
+      phone: {
+        type: "string",
+        required: false,
+        returned: true,
+        input: false,
+      },
       isActive: {
         defaultValue: true,
         type: "boolean",
@@ -104,9 +126,31 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    user: {
+      create: {
+        before: async (incomingUser) => {
+          const roles = Array.isArray((incomingUser as { role?: string[] }).role)
+            ? (incomingUser as { role?: string[] }).role!
+            : [];
+          if (roles.includes("admin") || roles.includes("super_admin")) {
+            return;
+          }
+          if (await isFeatureEnabled("accreditation")) {
+            return {
+              data: {
+                ...incomingUser,
+                accountStatus: "pending_accreditation",
+                isActive: false,
+                emailVerified: true,
+              },
+            };
+          }
+        },
+      },
+    },
     session: {
       create: {
-        // Runs for every way of signing in. A blocked or paused account never gets a session.
+        // Runs for every sign-in method. Blocked, deactivated, or suspended accounts never get a session.
         before: async (session) => {
           const reason = await readLoginBlock(session.userId);
           if (reason) throw new APIError("FORBIDDEN", { message: reason, code: "ACCOUNT_RESTRICTED" });
@@ -120,5 +164,14 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
+    async sendResetPassword({ user: targetUser, token }) {
+      const resetLink = `${resolveWebAppBaseUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+      await sendEmail(
+        targetUser.email,
+        "Reset your Agrivive password",
+        `Hello ${targetUser.name || "there"},\n\nA password reset was requested for your Agrivive account.\n\nOpen this link within 1 hour to set a new password:\n${resetLink}\n\nIf you did not expect this email, you can ignore it.`,
+        `reset-password:${targetUser.id}:${token}`,
+      );
+    },
   },
 });

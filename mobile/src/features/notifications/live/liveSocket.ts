@@ -13,7 +13,13 @@ type LiveEvent =
   | { type: "notice.created"; kind: string | null }
   | { type: "message.created"; conversationId: string }
   | { type: "conversation.updated"; conversationId: string }
-  | { type: "marketplace.changed" };
+  | { type: "marketplace.changed" }
+  | { type: "accreditation.changed"; applicationId: string }
+  | { type: "report.changed"; reportId: string }
+  | { type: "user.changed"; userId: string }
+  | { type: "admin.changed"; adminId: string }
+  | { type: "feature.changed"; key: string }
+  | { type: "audit.changed"; auditId: string };
 
 const firstDelayMs = 1_000;
 const maxDelayMs = 30_000;
@@ -40,7 +46,7 @@ function handle(event: LiveEvent) {
       connected = true;
       delay = firstDelayMs;
       // After a drop, reload lists once in case an event was missed while offline.
-      if (connectedBefore) { signal("seller_alert"); signal("seller_message"); signal("seller_stock"); }
+      if (connectedBefore) { signal("seller_alert"); signal("seller_message"); signal("seller_stock"); signal("seller_accreditation"); }
       connectedBefore = true;
       return;
     case "order.changed":
@@ -58,7 +64,15 @@ function handle(event: LiveEvent) {
       // A new message, or a chat archived, unarchived, blocked or read (maybe on another phone): reload the lists.
       signal("seller_message", event.conversationId);
       return;
+    case "accreditation.changed":
+    case "user.changed":
+    case "feature.changed":
+      signal("seller_accreditation");
+      return;
     case "marketplace.changed":
+    case "report.changed":
+    case "admin.changed":
+    case "audit.changed":
       return;
   }
 }

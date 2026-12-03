@@ -5,6 +5,7 @@ import type { SellerProfileCreate } from "../model/seller.profile.create";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
 import { OrderError } from "../../../utils/order-types";
 import { forgetUserStatus } from "../../../utils/user-status-cache";
+import { assertInsideDavaoCity } from "../../../utils/davao-location";
 
 export async function createSellerProfile(userId: string, body: SellerProfileCreate) {
   const shopName = body.shopName.trim();
@@ -13,6 +14,7 @@ export async function createSellerProfile(userId: string, body: SellerProfileCre
   if (!shopName || !detailAddress || !phoneNumber) {
     throw new OrderError(400, "Shop name, address, and phone number are required");
   }
+  assertInsideDavaoCity(body.latitude, body.longitude);
   const profile = await db.transaction(async (tx) => {
     await requireVerifiedSeller(tx, userId, false);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}), 3)`);

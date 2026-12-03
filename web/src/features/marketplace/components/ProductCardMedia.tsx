@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, LoaderCircle } from "lucide-react";
+import { Camera, Heart, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useBuyerWishlist } from "@/src/features/wishlist/WishlistProvider";
 import type { MarketplaceProduct } from "../types";
@@ -28,6 +28,8 @@ export function ProductCardMedia({
     ? Math.round(((basePrice - currentPrice) / basePrice) * 100)
     : 0;
 
+  const mediaCount = product.mediaCount ?? product.media?.length ?? (product.imageUrl ? 1 : 0);
+
   function handleToggleSave(event: React.MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     event.stopPropagation();
@@ -37,7 +39,7 @@ export function ProductCardMedia({
   return (
     <div
       className={`relative w-full shrink-0 overflow-hidden rounded-2xl bg-[#F4F7EE] ${
-        tall ? "h-64" : "h-[196px]"
+        tall ? "h-56" : "h-44 sm:h-40"
       }`}
     >
       <Link
@@ -71,6 +73,14 @@ export function ProductCardMedia({
         ) : null}
       </div>
 
+      {/* Bottom-Right: Media Count Badge */}
+      {mediaCount > 0 ? (
+        <span className="pointer-events-none absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full bg-neutral-900/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-xs">
+          <Camera className="size-3.5" aria-hidden="true" />
+          <span>{mediaCount}</span>
+        </span>
+      ) : null}
+
       {/* Top-Right: Circular White Heart Button with Tooltip */}
       <div className="group/heart absolute right-3 top-3 z-10">
         <button
@@ -85,7 +95,7 @@ export function ProductCardMedia({
           }
           aria-pressed={isSaved}
           aria-busy={saving}
-          className={`flex size-10 items-center justify-center rounded-full border border-black/5 bg-white shadow-sm transition active:scale-95 disabled:cursor-wait disabled:opacity-50 ${
+          className={`flex size-11 items-center justify-center rounded-full border border-black/5 bg-white shadow-sm transition active:scale-95 disabled:cursor-wait disabled:opacity-50 ${
             isSaved
               ? "text-agrivive-terracotta"
               : "text-agrivive-ink hover:bg-neutral-50"

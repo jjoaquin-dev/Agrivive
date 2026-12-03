@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { AlertTriangle, CalendarDays, Thermometer, X } from "lucide-react-native";
 import { ButtonComponent } from "../../../components/ButtonComponent";
 import { useAuth } from "../../../context/AuthContext";
@@ -14,16 +14,30 @@ let shownFor: string | null = null;
 
 const reminderList = (data: SellerAdvisoriesResponse | null) => (data?.reminders ?? []).filter((reminder) => reminder.kind !== "location");
 
-/** Pops up over the app: today's weather at the stall and the next holiday. Shows nothing if neither could be loaded. */
+/** Pops up over the app: today's weather at the stall and the next holiday. Shows nothing during seller setup or if neither could be loaded. */
 export function DailyAdvisoryPopup() {
   const router = useRouter();
-  const { session } = useAuth();
+  const pathname = usePathname();
+  const { session, setup, isSessionPending, loadingSetup } = useAuth();
   const userId = session?.user?.id ?? null;
   const [advisories, setAdvisories] = useState<SellerAdvisoriesResponse | null>(null);
   const [open, setOpen] = useState(false);
 
+  const canShowAdvisory =
+    Boolean(userId) &&
+    !isSessionPending &&
+    !loadingSetup &&
+    Boolean(setup?.profileComplete) &&
+    Boolean(setup?.sellerVerified) &&
+    !setup?.passwordSetupRequired &&
+    pathname !== "/profile/setup";
+
   useEffect(() => {
-    if (!userId || shownFor === userId) return;
+    if (!canShowAdvisory || !userId) {
+      setOpen(false);
+      return;
+    }
+    if (shownFor === userId) return;
     shownFor = userId;
     let cancelled = false;
     fetchSellerAdvisories().then((data) => {
@@ -34,7 +48,7 @@ export function DailyAdvisoryPopup() {
       }
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [canShowAdvisory, userId]);
 
   const current = advisories?.weather?.current ?? null;
   const holiday = advisories?.holidays.upcoming[0] ?? null;

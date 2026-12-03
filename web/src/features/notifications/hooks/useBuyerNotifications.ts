@@ -18,8 +18,15 @@ export function useBuyerNotifications() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<NoticeFilterTab>("all");
-  const currentRecipient = useRef(session?.user?.id);
-  currentRecipient.current = session?.user?.id;
+  const sessionUser = session?.user as { id?: string; role?: string[]; accountStatus?: string } | undefined;
+  const isBuyerActive = Boolean(
+    sessionUser?.id &&
+      Array.isArray(sessionUser.role) &&
+      sessionUser.role.includes("buyer") &&
+      sessionUser.accountStatus !== "pending_accreditation",
+  );
+  const currentRecipient = useRef(isBuyerActive ? sessionUser?.id : undefined);
+  currentRecipient.current = isBuyerActive ? sessionUser?.id : undefined;
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!currentRecipient.current) {
@@ -40,7 +47,7 @@ export function useBuyerNotifications() {
 
   useEffect(() => {
     if (sessionPending) return;
-    if (!session?.user) {
+    if (!isBuyerActive) {
       setNotices([]);
       setLoading(false);
       return;
@@ -48,14 +55,14 @@ export function useBuyerNotifications() {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load, session?.user?.id, sessionPending]);
+  }, [load, isBuyerActive, sessionPending]);
 
   // Quiet refresh so new notices and the bell dot show up without a page reload.
   usePolling(async (signal) => {
     const result = await listBuyerNotices(signal);
     if (!signal.aborted) setNotices(result);
   }, {
-    enabled: Boolean(session?.user) && !loading,
+    enabled: isBuyerActive && !loading,
     intervalMs: 20_000,
     runImmediately: false,
     live: { needsUser: true, match: (event) => event.type === "notice.created" },

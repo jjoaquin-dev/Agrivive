@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Store } from "lucide-react";
+import { ChevronRight, ReceiptText, Store } from "lucide-react";
 import type { ConversationLaunchContext } from "../types";
 import { formatPeso } from "@/src/lib/money";
 import { formatNumber } from "@/src/lib/format";
@@ -11,89 +11,101 @@ function formatMoney(value: string | number | null | undefined) {
   return formatPeso(num);
 }
 
-export function ConversationContextCard({ context }: { context: ConversationLaunchContext }) {
-  const isProduct = context.contextType === "product";
-  const title = isProduct ? context.productName || "Fresh Produce" : "Seller Consultation";
-  const sellerTitle = context.sellerShopName || context.sellerName || "Verified Vendor";
+/** Pinned compact strip showing the produce listing or order this chat refers to. */
+export function ConversationContextCard({
+  context,
+  orderId,
+}: {
+  context: ConversationLaunchContext;
+  orderId?: string | null;
+}) {
+  const isOrder = context.contextType === "order" && Boolean(orderId);
+  const isProduct = context.contextType === "product" || Boolean(context.productId);
+  const title = isOrder
+    ? `${context.productName || "Reservation"} · Order #${orderId!.slice(0, 8).toUpperCase()}`
+    : isProduct
+      ? context.productName || "Fresh Produce"
+      : context.sellerShopName || context.sellerName || "Stall inquiry";
 
   const formattedPrice = formatMoney(context.productPrice);
   const qtyNumber = context.productQty != null ? Number(context.productQty) : null;
   const isAvailable = qtyNumber != null && qtyNumber > 0;
-  const availabilityBadge = qtyNumber != null
+  const stockLabel = qtyNumber != null
     ? isAvailable
-      ? `${formatNumber(qtyNumber)} ${context.scalingType || "unit"} AVAILABLE`
-      : "SOLD OUT"
+      ? `${formatNumber(qtyNumber)} ${context.scalingType || "unit"} left`
+      : "Sold out"
     : null;
 
-  const cardContent = (
-    <>
-      <div className="flex items-center gap-3.5 min-w-0">
-        <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-agrivive-border bg-white shadow-sm flex items-center justify-center">
+  const href = isOrder
+    ? `/orders/${orderId}`
+    : context.productId
+      ? `/marketplace/${context.productId}`
+      : null;
+
+  const content = (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-agrivive-border bg-white">
           {context.productImageUrl ? (
             <img src={context.productImageUrl} alt={title} className="size-full object-cover" />
+          ) : isOrder ? (
+            <ReceiptText className="size-4 text-agrivive-primary" aria-hidden="true" />
           ) : (
-            <Store className="size-6 text-green-600" />
+            <Store className="size-4 text-agrivive-primary" aria-hidden="true" />
           )}
         </div>
-        <div className="min-w-0 space-y-0.5">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-neutral-400">
-              {isProduct ? "Listing Reference" : "Consultation"}
-            </span>
-            {availabilityBadge && (
+            <span className="truncate text-sm font-semibold text-agrivive-text">{title}</span>
+            {stockLabel ? (
               <span
-                className={`inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-bold uppercase tracking-wider leading-none ${
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                   isAvailable
-                    ? "bg-[#FFF4E5] text-orange-600"
-                    : "bg-red-50 text-destructive"
+                    ? "bg-[#FEF3C7] text-[#92400E]"
+                    : "bg-[#FEF2F2] text-[#991B1B]"
                 }`}
               >
-                {availabilityBadge}
+                {stockLabel}
               </span>
-            )}
+            ) : null}
           </div>
-          <span className="block truncate text-sm font-bold text-neutral-900">{title}</span>
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            {formattedPrice && (
-              <span className="text-neutral-500 font-medium">
-                {formattedPrice}
-                {context.scalingType ? `/${context.scalingType}` : ""}
-              </span>
-            )}
-            <span className="text-neutral-300">•</span>
-            <span className="font-semibold text-green-600">
-              {sellerTitle}
-            </span>
-          </div>
+          {formattedPrice ? (
+            <p className="truncate text-xs text-agrivive-muted">
+              {formattedPrice}
+              {context.scalingType ? ` / ${context.scalingType}` : ""}
+            </p>
+          ) : (
+            <p className="truncate text-xs text-agrivive-muted">
+              {isOrder ? "Reservation discussion" : "Direct chat with seller"}
+            </p>
+          )}
         </div>
       </div>
 
-      {context.productId && (
-        <span
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-neutral-200 bg-white px-4 py-2 text-xs font-bold text-neutral-900 shadow-sm transition group-hover:bg-neutral-50 group-hover:border-neutral-300"
-        >
-          <span>View listing</span>
-          <ChevronRight className="size-3.5" />
+      {href ? (
+        <span className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-agrivive-border bg-white px-3 text-xs font-semibold text-agrivive-text transition-colors group-hover:border-agrivive-primary group-hover:text-agrivive-primary">
+          <span>{isOrder ? "View order" : "View listing"}</span>
+          <ChevronRight className="size-3.5" aria-hidden="true" />
         </span>
-      )}
-    </>
+      ) : null}
+    </div>
   );
 
-  if (context.productId) {
+  if (href) {
     return (
       <Link
-        href={`/marketplace/${context.productId}`}
-        className="group mx-auto mb-4 flex w-[calc(100%-3rem)] max-w-xl items-center justify-between rounded-2xl border border-dashed border-[#D2D6DC] bg-white p-3.5 shadow-sm transition hover:border-green-600/60 cursor-pointer"
-        aria-label={`View listing for ${title}`}
+        href={href}
+        className="group block border-b border-agrivive-border bg-[#FAF9F6] px-4 py-2.5 transition-colors hover:bg-[#F4F7EE] sm:px-5"
+        aria-label={isOrder ? `View order ${orderId}` : `View listing for ${title}`}
       >
-        {cardContent}
+        {content}
       </Link>
     );
   }
 
   return (
-    <div className="mx-auto mb-4 flex w-[calc(100%-3rem)] max-w-xl items-center justify-between rounded-2xl border border-dashed border-[#D2D6DC] bg-white p-3.5 shadow-sm">
-      {cardContent}
+    <div className="border-b border-agrivive-border bg-[#FAF9F6] px-4 py-2.5 sm:px-5">
+      {content}
     </div>
   );
 }

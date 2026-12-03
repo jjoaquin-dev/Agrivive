@@ -2,7 +2,7 @@ import { and, eq, gt, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { db } from "../../../db";
 import { listing_cycles, sellers_product, sellers_profile, user } from "../../../db/schema";
 import { OrderError } from "../../../utils/order-types";
-import { getProductImageDisplayUrl } from "../../../utils/product-image";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { getAvatarDisplayUrl } from "../../../utils/s3-avatar";
 import { calculateVisibilityScore } from "../../../utils/visibility-score";
 import { normalizeVegetableName } from "../../../utils/vegetable-identity";
@@ -79,12 +79,21 @@ export async function getMarketplaceProduct(productId: string) {
     originalQuantity: Number(productRow.originalQty),
     priorCycles,
   });
-  const standing = await readTrustStanding(profile.userId);
+  const [standing, mediaByProduct] = await Promise.all([
+    readTrustStanding(profile.userId),
+    readListingMediaMap([productRow.id]),
+  ]);
+  const media = mediaByProduct.get(productRow.id) ?? [];
+  const imageUrl = await resolvePrimaryListingImage(media, productRow.imagUrl, profile.userId);
   return {
     id: productRow.id,
     pickupDisclaimer: PICKUP_DISCLAIMER,
     productName: productRow.productName,
-    imageUrl: await getProductImageDisplayUrl(productRow.imagUrl, profile.userId),
+    imageUrl,
+    media,
+    description: productRow.description,
+    storageTip: productRow.storageTip,
+    bestFor: productRow.bestFor,
     productPrice: productRow.productPrice,
     basePrice: productRow.basePrice,
     productQty: productRow.productQty,

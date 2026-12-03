@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Archive, ChevronLeft, Flag, ShieldBan } from "lucide-react-native";
+import { ChevronLeft, MoreVertical } from "lucide-react-native";
 import { colors, fonts, spacing } from "../../../theme";
 import { safeBack } from "../../../utils/safeBack";
 
@@ -11,23 +11,28 @@ interface ConversationHeaderBarProps {
   avatarBg: string;
   initials: string;
   buyerImage?: string | null;
-  /** Opens the report form for this buyer's order. Hidden when the chat has no order. */
-  onReport?: () => void;
-  /** Opens the block or unblock choice. Hidden when not given. */
-  onBlock?: () => void;
-  blocked?: boolean;
-  /** Archives or unarchives the chat. Hidden when not given. */
-  onArchive?: () => void;
-  archived?: boolean;
+  onOpenActions?: () => void;
 }
 
-export function ConversationHeaderBar({ senderName, subtitle, avatarBg, initials, buyerImage, onReport, onBlock, blocked, onArchive, archived }: ConversationHeaderBarProps) {
+export function ConversationHeaderBar({
+  senderName,
+  subtitle,
+  avatarBg,
+  initials,
+  buyerImage,
+  onOpenActions,
+}: ConversationHeaderBarProps) {
   const router = useRouter();
   const [imgError, setImgError] = useState(false);
 
   return (
     <View style={styles.navBar}>
-      <Pressable onPress={() => safeBack(router)} accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton}>
+      <Pressable
+        onPress={() => safeBack(router)}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+        style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+      >
         <ChevronLeft size={24} color={colors.text} />
       </Pressable>
 
@@ -44,19 +49,14 @@ export function ConversationHeaderBar({ senderName, subtitle, avatarBg, initials
         {subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text> : null}
       </View>
 
-      {onArchive ? (
-        <Pressable onPress={onArchive} accessibilityRole="button" accessibilityLabel={archived ? "Move out of Archived" : "Archive this chat"} style={styles.iconButton}>
-          <Archive size={24} color={archived ? colors.primary : colors.textMuted} />
-        </Pressable>
-      ) : null}
-      {onBlock ? (
-        <Pressable onPress={onBlock} accessibilityRole="button" accessibilityLabel={blocked ? "Unblock this buyer" : "Block this buyer"} style={styles.iconButton}>
-          <ShieldBan size={24} color={blocked ? colors.error : colors.textMuted} />
-        </Pressable>
-      ) : null}
-      {onReport ? (
-        <Pressable onPress={onReport} accessibilityRole="button" accessibilityLabel="Report this buyer" style={styles.iconButton}>
-          <Flag size={22} color={colors.textMuted} />
+      {onOpenActions ? (
+        <Pressable
+          onPress={onOpenActions}
+          accessibilityRole="button"
+          accessibilityLabel="Chat actions"
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+        >
+          <MoreVertical size={22} color={colors.text} />
         </Pressable>
       ) : null}
     </View>
@@ -64,12 +64,35 @@ export function ConversationHeaderBar({ senderName, subtitle, avatarBg, initials
 }
 
 const styles = StyleSheet.create({
-  navBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: "#F3F1EC", backgroundColor: "#FDFDFD" },
-  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  avatarBox: { width: 44, height: 44, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  avatarImage: { width: 44, height: 44, borderRadius: 24 },
-  initialsText: { fontFamily: fonts.heading.bold, fontSize: 15, color: colors.white },
-  headerInfo: { flex: 1, marginLeft: spacing.md },
+  navBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressed: { backgroundColor: colors.background },
+  avatarBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    marginLeft: 2,
+  },
+  avatarImage: { width: 40, height: 40, borderRadius: 20 },
+  initialsText: { fontFamily: fonts.heading.bold, fontSize: 14, color: colors.white },
+  headerInfo: { flex: 1, marginLeft: spacing.md, marginRight: spacing.xs },
   senderTitle: { fontFamily: fonts.heading.bold, fontSize: 17, color: colors.text },
   subtitle: { fontFamily: fonts.body.regular, fontSize: 13, color: colors.textMuted, marginTop: 1 },
 });

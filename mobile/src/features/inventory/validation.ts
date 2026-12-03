@@ -20,18 +20,26 @@ export function hasTwoDecimalsOrLess(val: number): boolean {
   return Math.abs(scaled - Math.round(scaled)) < 0.00001;
 }
 
-export function validateCreateProduct(input: Partial<CreateProductInput>): {
+export function validateCreateProduct(
+  input: Partial<CreateProductInput>,
+  mediaCount = input.media?.length ?? 0,
+): {
   isValid: boolean;
   errors: ProductFormErrors;
 } {
   const errors: ProductFormErrors = {};
 
-  if (!input.catalogId || !input.catalogId.trim()) {
-    errors.catalogId = "Please choose a vegetable from the list.";
+  if (input.catalogId) {
+    if (!input.catalogId.trim()) errors.catalogId = "Please choose a vegetable from the list.";
+  } else {
+    const customName = input.productName?.trim() ?? "";
+    if (!customName) errors.catalogId = "Choose a vegetable or use Other to enter a name.";
+    else if (customName.length < 2) errors.productName = "Enter a vegetable name with at least 2 characters.";
+    if (!input.productType) errors.productType = "Please choose a category for this vegetable.";
   }
 
-  if (!input.imagUrl || !input.imagUrl.trim()) {
-    errors.imagUrl = "Please upload a photo of the produce.";
+  if ((!input.imagUrl || !input.imagUrl.trim()) && mediaCount === 0) {
+    errors.imagUrl = "Please add at least one photo or video of the produce.";
   }
 
   if (input.productPrice === undefined || input.productPrice === null || isNaN(input.productPrice)) {
@@ -76,8 +84,14 @@ export function validateUpdateProduct(input: Partial<UpdateProductInput>): {
 } {
   const errors: ProductFormErrors = {};
 
-  if (input.catalogId !== undefined && !input.catalogId.trim()) {
+  if (input.catalogId !== undefined && input.catalogId !== null && !input.catalogId.trim()) {
     errors.catalogId = "Please choose a vegetable from the list.";
+  }
+  if (input.productName !== undefined && input.productName.trim().length < 2) {
+    errors.productName = "Enter a vegetable name with at least 2 characters.";
+  }
+  if (input.catalogId === null && !input.productType && input.productType !== undefined) {
+    errors.productType = "Please choose a category for this vegetable.";
   }
 
   if (input.productPrice !== undefined) {

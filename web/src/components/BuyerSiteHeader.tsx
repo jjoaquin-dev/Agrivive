@@ -24,6 +24,8 @@ export function BuyerSiteHeader() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationRef = useRef<HTMLDivElement>(null);
   const { data: session } = authClient.useSession();
+  const sessionRoles = ((session?.user as { role?: string[] } | undefined)?.role) ?? [];
+  const isAdminSession = sessionRoles.includes("admin") || sessionRoles.includes("super_admin");
   const { itemCount, isReady: cartReady, setDrawerOpen } = useCart();
   const { unreadCount } = useBuyerNotifications();
 
@@ -69,59 +71,69 @@ export function BuyerSiteHeader() {
 
           {/* User & Marketplace Actions */}
           <div className="-mr-3 flex shrink-0 items-center gap-2 sm:gap-3">
-            {/* Messages & Notifications (left side of profile avatar) */}
-            <Link
-              href="/messages"
-              className="buyer-header-icon group relative flex size-11 items-center justify-center rounded-full text-neutral-700 transition hover:bg-neutral-100 hover:text-agrivive-primary"
-              aria-label="Messages"
-            >
-              <MessageCircle className="icon-shake-on-hover size-5" />
-            </Link>
-
-            {/* Notifications Popover Trigger */}
-            {/* Not positioned on phones, so the dropdown spans the whole header instead of hanging off the bell. */}
-            <div ref={notificationRef} className="sm:relative">
-              <button
-                type="button"
-                onClick={() => setNotificationsOpen((prev) => !prev)}
-                className="buyer-header-icon group relative flex size-11 items-center justify-center rounded-full text-neutral-700 transition hover:bg-neutral-100 hover:text-agrivive-primary"
-                aria-label="Toggle notifications modal"
-                aria-expanded={notificationsOpen}
-                aria-haspopup="dialog"
+            {isAdminSession ? (
+              <Link
+                href="/admin"
+                className="inline-flex min-h-10 items-center rounded-xl bg-white px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-neutral-100"
               >
-                <Bell className="icon-shake-on-hover size-5" />
-                {unreadCount > 0 ? (
-                  <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-pink-500 text-xs font-bold text-white shadow-sm">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                ) : null}
-              </button>
+                Admin Workspace
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/messages"
+                  className="buyer-header-icon group relative flex size-11 items-center justify-center rounded-full text-neutral-700 transition hover:bg-neutral-100 hover:text-agrivive-primary"
+                  aria-label="Messages"
+                >
+                  <MessageCircle className="icon-shake-on-hover size-5" />
+                </Link>
 
-              {notificationsOpen ? (
-                <NotificationDropdownComponent onClose={() => setNotificationsOpen(false)} />
-              ) : null}
-            </div>
+                <div ref={notificationRef} className="sm:relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsOpen((prev) => !prev)}
+                    className="buyer-header-icon group relative flex size-11 items-center justify-center rounded-full text-neutral-700 transition hover:bg-neutral-100 hover:text-agrivive-primary"
+                    aria-label="Toggle notifications modal"
+                    aria-expanded={notificationsOpen}
+                    aria-haspopup="dialog"
+                  >
+                    <Bell className="icon-shake-on-hover size-5" />
+                    {unreadCount > 0 ? (
+                      <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-pink-500 text-xs font-bold text-white shadow-sm">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    ) : null}
+                  </button>
+
+                  {notificationsOpen ? (
+                    <NotificationDropdownComponent onClose={() => setNotificationsOpen(false)} />
+                  ) : null}
+                </div>
+              </>
+            )}
 
             <BuyerAccountMenu onActionComplete={() => setMenuOpen(false)} />
 
-            <Button
-              type="button"
-              variant="ghost"
-              className="buyer-header-cta group relative flex min-h-10 items-center gap-1.5 rounded-xl border border-neutral-200/80 bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
-              aria-label={`Open cart, ${cartReady ? itemCount : 0} items`}
-              onClick={() => {
-                setDrawerOpen(true);
-                setMenuOpen(false);
-              }}
-            >
-              <ShoppingCart aria-hidden="true" className="cart-wiggle-on-hover size-4 text-agrivive-primary" />
-              <span className="hidden sm:inline">Cart</span>
-              {cartReady && itemCount > 0 ? (
-                <span key={itemCount} className="cart-count-bump inline-flex size-5 items-center justify-center rounded-full bg-agrivive-primary text-xs font-bold text-white">
-                  {itemCount}
-                </span>
-              ) : null}
-            </Button>
+            {!isAdminSession ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="buyer-header-cta group relative flex min-h-10 items-center gap-1.5 rounded-xl border border-neutral-200/80 bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
+                aria-label={`Open cart, ${cartReady ? itemCount : 0} items`}
+                onClick={() => {
+                  setDrawerOpen(true);
+                  setMenuOpen(false);
+                }}
+              >
+                <ShoppingCart aria-hidden="true" className="cart-wiggle-on-hover size-4 text-agrivive-primary" />
+                <span className="hidden sm:inline">Cart</span>
+                {cartReady && itemCount > 0 ? (
+                  <span key={itemCount} className="cart-count-bump inline-flex size-5 items-center justify-center rounded-full bg-agrivive-primary text-xs font-bold text-white">
+                    {itemCount}
+                  </span>
+                ) : null}
+              </Button>
+            ) : null}
 
             <Button
               type="button"

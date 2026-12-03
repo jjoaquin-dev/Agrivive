@@ -277,7 +277,7 @@ Backend logic is covered by `bun test` (260 tests: ranking, reservations and pic
 ## 🚢 Premiere (Deploy)
 
 1. **Merge to `main`**, then run the manual CD workflow for what changed: [`backend-cd.yml`](.github/workflows/backend-cd.yml) or [`web-cd.yml`](.github/workflows/web-cd.yml). They ship a release to the VPS through [`scripts/vps-release.sh`](scripts/vps-release.sh). By hand on the VPS: `git pull && docker compose up --build -d`. A change to `.env` needs `docker compose up -d`, since `restart` does not reload it.
-   - Set `WEB_DOMAIN`, `API_DOMAIN`, `N8N_DOMAIN` and `N8N_ENCRYPTION_KEY` in the root `.env` before starting Caddy and n8n. Point each domain's DNS at the VPS and open ports 80 and 443.
+   - Set each service's env in its own folder (`backend/.env`, `web/.env`, `mobile/.env`, `caddy/.env` for `WEB_DOMAIN`/`API_DOMAIN`/`N8N_DOMAIN`, and `n8n/.env` for `N8N_HOST`/`WEBHOOK_URL`/`N8N_ENCRYPTION_KEY`) — never use a root `.env`. Point each domain's DNS at the VPS and open ports 80 and 443.
    - Import [`n8n/workflows/agrivive-visibility-boost.json`](n8n/workflows/agrivive-visibility-boost.json) once, attach the two Header Auth credentials (the service token for the API nodes, the Groq key for the caption nodes), then publish it.
 2. **Migrations are a release step.** Apply them on purpose, before the new API serves traffic.
 3. **Mobile** is built with EAS: `eas build --profile preview --platform android` makes the installable APK, and `--profile production` makes the store bundle. Deploy the backend first, since the app depends on its latest changes. Upload it to S3 and the website links to it. The page at `/download-app` walks sellers through installing it.

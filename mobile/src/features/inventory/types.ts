@@ -40,6 +40,24 @@ export const SCALING_TYPES: { label: string; value: ProductScalingType; unit: st
   { label: "Pile (Tumpok)", value: "pile", unit: "pile" },
 ];
 
+export interface ListingMediaItem {
+  id: string;
+  mediaType: "image" | "video";
+  contentType: string;
+  sizeBytes: number;
+  sortOrder: number;
+  displayUrl: string | null;
+  createdAt: string;
+}
+
+export interface StagedListingMediaItem {
+  objectKey: string;
+  mediaType: "image" | "video";
+  contentType: string;
+  sizeBytes: number;
+  displayUrl?: string | null;
+}
+
 export interface Product {
   id: string;
   userId: string;
@@ -47,6 +65,7 @@ export interface Product {
   vegetableCatalogId?: string | null;
   imagUrl?: string | null;
   displayImageUrl?: string | null;
+  media?: ListingMediaItem[];
   boost?: ProductBoostChip | null;
   productPrice: string | number;
   basePrice?: string | number | null;
@@ -61,6 +80,9 @@ export interface Product {
   productQty: string | number;
   originalQty?: string | number | null;
   lowStockThreshold?: string | number | null;
+  description?: string | null;
+  storageTip?: string | null;
+  bestFor?: string | null;
   publishedAt?: string | null;
   isMarketable: boolean;
   isActive: boolean;
@@ -99,8 +121,11 @@ export interface InventorySummary {
 }
 
 export interface CreateProductInput {
-  catalogId: string;
-  imagUrl: string;
+  catalogId?: string | null;
+  productName?: string;
+  productType?: ProductCategory;
+  imagUrl?: string | null;
+  media?: StagedListingMediaItem[];
   productPrice: number;
   priceReductionAmount?: number;
   minimumPrice?: number | null;
@@ -108,14 +133,22 @@ export interface CreateProductInput {
   scalingType: ProductScalingType;
   isMarketable: boolean;
   lowStockThreshold?: number | null;
+  description?: string | null;
+  storageTip?: string | null;
+  bestFor?: string | null;
 }
 
 export interface UpdateProductInput {
-  catalogId?: string;
+  catalogId?: string | null;
+  productName?: string;
+  productType?: ProductCategory;
   imagUrl?: string;
   productPrice?: number;
   priceReductionAmount?: number;
   minimumPrice?: number | null;
   isMarketable?: boolean;
   lowStockThreshold?: number | null;
+  description?: string | null;
+  storageTip?: string | null;
+  bestFor?: string | null;
 }

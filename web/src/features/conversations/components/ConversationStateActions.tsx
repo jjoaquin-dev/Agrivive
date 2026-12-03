@@ -73,8 +73,8 @@ export function ConversationStateButtons({ conversation, onChanged }: { conversa
             key={action}
             type="button"
             onClick={() => handle(action)}
-            className={`flex w-full items-center justify-center gap-2 rounded-xl border bg-white py-2.5 text-xs font-bold shadow-sm transition-colors cursor-pointer ${
-              danger ? "border-rose-200 text-destructive hover:bg-rose-600 hover:text-white" : "border-neutral-200 text-neutral-900 hover:bg-neutral-50"
+            className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border bg-white text-xs font-semibold transition-colors cursor-pointer ${
+              danger ? "border-rose-200 text-destructive hover:bg-rose-600 hover:text-white" : "border-agrivive-border text-agrivive-text hover:bg-agrivive-background"
             }`}
           >
             <Icon className="size-3.5" aria-hidden="true" />

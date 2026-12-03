@@ -8,17 +8,14 @@ import { useEffect, useState } from "react";
 import { usePolling } from "@/src/lib/usePolling";
 import { ApiError, isAbortError } from "@/src/lib/api";
 import { useCart } from "@/src/features/cart/CartProvider";
-import { createBuyerOrder } from "@/src/features/orders/api/orders";
-import { ReservePickupModal } from "@/src/features/reservation/components/ReservePickupModal";
 import { useReservationStatus } from "@/src/features/reservation/useReservationStatus";
 import { getMarketplaceProduct } from "../api/marketplace";
 import type { MarketplaceProduct } from "../types";
-import { ConfirmationModalComponent } from "@/src/components/ConfirmationModalComponent";
-import { ProductImage } from "./ProductImage";
+import { ProductMediaGallery } from "./ProductMediaGallery";
+import { ProductAbout } from "./ProductAbout";
 import { ProductInfoCard } from "./ProductInfoCard";
 import { ProductReviewsSection } from "./ProductReviewsSection";
 import { ProductQuestionsSection } from "./ProductQuestionsSection";
-import { formatPeso } from "@/src/lib/money";
 
 export function ProductDetail() {
   const params = useParams<{ id: string }>();
@@ -28,11 +25,9 @@ export function ProductDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [ordering, setOrdering] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [cartMessage, setCartMessage] = useState("");
-  const [showReserveModal, setShowReserveModal] = useState(false);
-  const { addItem, removeItem } = useCart();
+  const { addItem } = useCart();
   const reservation = useReservationStatus();
 
   useEffect(() => {
@@ -60,7 +55,7 @@ export function ProductDetail() {
     const latest = await getMarketplaceProduct(productId, signal);
     if (!signal.aborted) setProduct(latest);
   }, {
-    enabled: Boolean(product) && !loading && !ordering && !showReserveModal,
+    enabled: Boolean(product) && !loading,
     intervalMs: 15_000,
     runImmediately: false,
     shouldStop: (reason) => reason instanceof ApiError && reason.status === 404,
@@ -75,29 +70,7 @@ export function ProductDetail() {
       return;
     }
     setOrderError("");
-    setShowReserveModal(true);
-  }
-
-  async function executeBuyNow() {
-    if (!product) return;
-    const parsedQuantity = Number(quantity);
-    setOrdering(true);
-    setOrderError("");
-    try {
-      const order = await createBuyerOrder(product.id, parsedQuantity, crypto.randomUUID());
-      removeItem(product.id);
-      setShowReserveModal(false);
-      router.push(`/orders/${order.id}`);
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 401) {
-        setShowReserveModal(false);
-        const returnPath = `/marketplace/${product.id}?quantity=${encodeURIComponent(quantity)}`;
-        router.push(`/login?next=${encodeURIComponent(returnPath)}`);
-        return;
-      }
-      setOrderError(reason instanceof ApiError ? reason.message : "We could not create the reservation.");
-      if (reason instanceof ApiError && reason.status === 403) setShowReserveModal(false);
-    } finally { setOrdering(false); }
+    router.push(`/checkout?productId=${encodeURIComponent(product.id)}&quantity=${encodeURIComponent(String(parsedQuantity))}`);
   }
 
   function handleAddToCart() {
@@ -140,32 +113,29 @@ export function ProductDetail() {
   return (
     <main className="min-h-[calc(100vh-72px)] bg-agrivive-paper px-4 py-6 sm:px-6 text-foreground">
       <div className="mx-auto max-w-7xl space-y-6">
-        {/* Top Back Navigation Link */}
         <div>
           <Breadcrumbs items={[{ label: "Product", href: "/marketplace" }, { label: product.productName }]} />
         </div>
 
-        {/* Main Product Section: 2:1 Responsive Layout */}
-        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
-          {/* Left: Product Image Card (2 parts) */}
-          <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-agrivive-border bg-white p-3.5 shadow-sm sm:p-4 lg:col-span-2">
-            <div className="relative flex-1 w-full min-h-[380px] sm:min-h-[460px] lg:min-h-0 overflow-hidden rounded-2xl bg-[#FAFAF8]">
-              <ProductImage
-                src={product.imageUrl}
-                alt={product.productName}
-                category={product.productType}
-                className="absolute inset-0 size-full object-cover"
-              />
-            </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
+          {/* Photo & video gallery: left, two parts. On phones the order is media, buying card, About. */}
+          <div className="flex flex-col overflow-hidden rounded-2xl border border-agrivive-border bg-white p-3.5 shadow-sm sm:p-4 lg:col-span-2 lg:row-start-1">
+            <ProductMediaGallery
+              media={product.media}
+              fallbackImageUrl={product.imageUrl}
+              productName={product.productName}
+              category={product.productType}
+            />
           </div>
 
-          {/* Right: Product Information Card (1 part) */}
+          {/* Right: buying card, beside the photo and the About block */}
+          <div className="lg:sticky lg:top-6 lg:col-start-3 lg:row-span-2 lg:row-start-1">
           <ProductInfoCard
             product={product}
             quantity={quantity}
             setQuantity={setQuantity}
             soldOut={soldOut}
-            ordering={ordering}
+            ordering={false}
             orderError={orderError}
             cartMessage={cartMessage}
             onAddToCart={handleAddToCart}
@@ -173,22 +143,17 @@ export function ProductDetail() {
             reserveBlockedReason={reservation && !reservation.canReserve ? reservation.reason : null}
             reserveWarning={reservation?.warning ?? null}
           />
+          </div>
+
+          {/* About this item, under the photo with placeholders when fields are unset. */}
+          <div className="lg:col-span-2 lg:row-start-2">
+            <ProductAbout product={product} />
+          </div>
         </div>
 
-        {/* Reviews, Ratings, and Questions Sections (SimilarProduceSection removed) */}
         <ProductReviewsSection productId={product.id} />
         <ProductQuestionsSection productId={product.id} productName={product.productName} />
       </div>
-
-      <ReservePickupModal
-        open={showReserveModal}
-        onClose={() => { setShowReserveModal(false); setOrderError(""); }}
-        onConfirm={executeBuyNow}
-        loading={ordering}
-        error={showReserveModal ? orderError : ""}
-        total={formatPeso(Number(product.productPrice) * Number(quantity || 0))}
-        sellers={[{ sellerId: product.seller.id, shopName: product.seller.shopName, address: product.seller.detailAddress, items: [{ id: product.id, name: product.productName, imageUrl: product.imageUrl, productType: product.productType, quantity: quantity || 0, unit: product.scalingType, price: Number(product.productPrice) }] }]}
-      />
     </main>
   );
 }
