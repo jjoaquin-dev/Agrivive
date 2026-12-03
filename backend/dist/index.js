@@ -76013,9 +76013,18 @@ __export(exports_type3, {
 var exports_schema = {};
 __export(exports_schema, {
   account: () => account,
+  account_status_enum: () => account_status_enum,
+  accreditation_application_documents: () => accreditation_application_documents,
+  accreditation_applications: () => accreditation_applications,
+  accreditation_status_enum: () => accreditation_status_enum,
+  admin_permission_enum: () => admin_permission_enum,
+  admin_permissions: () => admin_permissions,
+  audit_logs: () => audit_logs,
   buyer_listing_notices: () => buyer_listing_notices,
   buyer_no_shows: () => buyer_no_shows,
   buyer_saved_products: () => buyer_saved_products,
+  cart_items: () => cart_items,
+  carts: () => carts,
   checkouts: () => checkouts,
   conversation_context_enum: () => conversation_context_enum,
   conversation_messages: () => conversation_messages,
@@ -76025,6 +76034,7 @@ __export(exports_schema, {
   fb_post_logs: () => fb_post_logs,
   instagram_post_logs: () => instagram_post_logs,
   listing_cycles: () => listing_cycles,
+  listing_media: () => listing_media,
   notification_device_platform_enum: () => notification_device_platform_enum,
   notification_devices: () => notification_devices,
   notification_outbox: () => notification_outbox,
@@ -76043,6 +76053,8 @@ __export(exports_schema, {
   ordered_items: () => ordered_items,
   orders: () => orders,
   product_inquiries: () => product_inquiries,
+  product_review_media: () => product_review_media,
+  product_reviews: () => product_reviews,
   product_stock_adjustments: () => product_stock_adjustments,
   product_type_enum: () => product_type_enum,
   roleEnum: () => roleEnum,
@@ -76053,6 +76065,7 @@ __export(exports_schema, {
   seller_flags: () => seller_flags,
   seller_follows: () => seller_follows,
   seller_listing_events: () => seller_listing_events,
+  seller_media: () => seller_media,
   seller_notification_settings: () => seller_notification_settings,
   seller_notifications: () => seller_notifications,
   seller_opening_hours: () => seller_opening_hours,
@@ -76061,6 +76074,7 @@ __export(exports_schema, {
   sellers_product: () => sellers_product,
   sellers_profile: () => sellers_profile,
   session: () => session,
+  system_feature_flags: () => system_feature_flags,
   trust_actions: () => trust_actions,
   trust_corrections: () => trust_corrections,
   trust_disputes: () => trust_disputes,
@@ -76068,6 +76082,9 @@ __export(exports_schema, {
   trust_notices: () => trust_notices,
   twoFactor: () => twoFactor,
   user: () => user,
+  user_documents: () => user_documents,
+  user_moderation_action_enum: () => user_moderation_action_enum,
+  user_moderation_history: () => user_moderation_history,
   vegetable_catalog: () => vegetable_catalog,
   vegetable_category_enum: () => vegetable_category_enum,
   vegetable_review_status_enum: () => vegetable_review_status_enum,
@@ -116758,8 +116775,134 @@ function pgEnumObjectWithSchema2(enumName, values, schema) {
   });
   return enumInstance;
 }
+// node_modules/drizzle-orm/pg-core/alias.js
+function alias(table, alias) {
+  return new Proxy(table, new TableAliasProxyHandler(alias, false));
+}
+// src/db/schema-enums.ts
+var roleEnum = pgEnum2("role", [
+  "seller",
+  "buyer",
+  "admin",
+  "stakeholder",
+  "super_admin"
+]);
+var account_status_enum = pgEnum2("account_status", [
+  "active",
+  "pending_accreditation",
+  "suspended",
+  "blocked",
+  "deactivated"
+]);
+var admin_permission_enum = pgEnum2("admin_permission", [
+  "accreditation.review",
+  "reports.manage",
+  "users.warn",
+  "users.suspend",
+  "users.block"
+]);
+var accreditation_status_enum = pgEnum2("accreditation_status", [
+  "pending",
+  "approved",
+  "rejected"
+]);
+var user_moderation_action_enum = pgEnum2("user_moderation_action", [
+  "warn",
+  "suspend",
+  "lift_suspension",
+  "block",
+  "deactivate",
+  "lift_block"
+]);
+
+// src/db/schema-admin.ts
+var admin_permissions = pgTable("admin_permissions", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  adminId: text("admin_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  permission: admin_permission_enum("permission").notNull(),
+  grantedBy: text("granted_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  uniqueIndex("admin_permissions_admin_permission_unique").on(table.adminId, table.permission),
+  index("admin_permissions_admin_idx").on(table.adminId)
+]);
+var system_feature_flags = pgTable("system_feature_flags", {
+  key: text("key").primaryKey(),
+  enabled: boolean4("enabled").default(false).notNull(),
+  description: text("description").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => new Date).notNull()
+});
+var user_documents = pgTable("user_documents", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer2("size_bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [index("user_documents_owner_created_idx").on(table.ownerId, table.createdAt)]);
+var accreditation_applications = pgTable("accreditation_applications", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  applicantId: text("applicant_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  targetRole: roleEnum("target_role").notNull(),
+  status: accreditation_status_enum("status").default("pending").notNull(),
+  notes: text("notes"),
+  reviewNote: text("review_note"),
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => new Date).notNull()
+}, (table) => [
+  uniqueIndex("accreditation_applications_one_pending_idx").on(table.applicantId, table.targetRole).where(sql3`${table.status} = 'pending'`),
+  index("accreditation_applications_status_created_idx").on(table.status, table.createdAt),
+  index("accreditation_applications_applicant_created_idx").on(table.applicantId, table.createdAt)
+]);
+var accreditation_application_documents = pgTable("accreditation_application_documents", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  applicationId: uuid2("application_id").notNull().references(() => accreditation_applications.id, { onDelete: "cascade" }),
+  documentId: uuid2("document_id").notNull().references(() => user_documents.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  uniqueIndex("accreditation_app_docs_unique").on(table.applicationId, table.documentId),
+  index("accreditation_app_docs_app_idx").on(table.applicationId)
+]);
+var user_moderation_history = pgTable("user_moderation_history", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  targetUserId: text("target_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  actorId: text("actor_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  action: user_moderation_action_enum("action").notNull(),
+  reportId: uuid2("report_id").references(() => order_reports.id, { onDelete: "set null" }),
+  reason: text("reason").notNull(),
+  durationHours: integer2("duration_hours"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  previousStatus: account_status_enum("previous_status").notNull(),
+  newStatus: account_status_enum("new_status").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("user_moderation_history_target_created_idx").on(table.targetUserId, table.createdAt),
+  index("user_moderation_history_report_idx").on(table.reportId)
+]);
+var audit_logs = pgTable("audit_logs", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  actorId: text("actor_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  actorRole: text("actor_role").notNull(),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  metadata: jsonb("metadata").$type().default(sql3`'{}'::jsonb`).notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("audit_logs_created_idx").on(table.createdAt),
+  index("audit_logs_actor_created_idx").on(table.actorId, table.createdAt),
+  index("audit_logs_action_created_idx").on(table.action, table.createdAt),
+  index("audit_logs_target_idx").on(table.targetType, table.targetId)
+]);
 // src/db/schema.ts
-var roleEnum = pgEnum2("role", ["seller", "buyer", "admin", "stakeholder"]);
 var notification_device_platform_enum = pgEnum2("notification_device_platform", [
   "android",
   "ios",
@@ -116783,8 +116926,12 @@ var user = pgTable("user", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean4("email_verified").default(false).notNull(),
+  phone: text("phone"),
   image: text("image"),
   role: roleEnum().array().default(["buyer"]),
+  accountStatus: account_status_enum("account_status").default("active").notNull(),
+  suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
+  statusReason: text("status_reason"),
   isActive: boolean4("is_active").default(true).notNull(),
   lastActiveAt: timestamp("last_active_at", { withTimezone: true }).defaultNow().notNull(),
   twoFactorEnabled: boolean4("two_factor_enabled").default(false).notNull(),
@@ -116912,6 +117059,9 @@ var sellers_product = pgTable("sellers_product", {
   vegetableCatalogId: uuid2("vegetable_catalog_id").references(() => vegetable_catalog.id, { onDelete: "restrict" }),
   productName: text("product_name").notNull(),
   imagUrl: text("image_url"),
+  description: text("description"),
+  storageTip: text("storage_tip"),
+  bestFor: text("best_for"),
   productPrice: decimal("product_price", { precision: 10, scale: 2 }),
   basePrice: decimal("base_price", { precision: 10, scale: 2 }),
   priceReductionAmount: decimal("price_reduction_amount", { precision: 10, scale: 2 }).default("0").notNull(),
@@ -117172,9 +117322,17 @@ var order_reports = pgTable("order_reports", {
   details: text("details").notNull(),
   status: text("status").default("submitted").notNull(),
   resolution: text("resolution"),
+  adminNotes: text("admin_notes"),
+  assignedAdminId: text("assigned_admin_id").references(() => user.id, { onDelete: "set null" }),
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
-}, (table) => [uniqueIndex("order_reports_order_reporter_unique").on(table.orderId, table.reporterId)]);
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => new Date).notNull()
+}, (table) => [
+  uniqueIndex("order_reports_order_reporter_unique").on(table.orderId, table.reporterId),
+  index("order_reports_subject_status_idx").on(table.subjectId, table.status)
+]);
 var order_report_evidence = pgTable("order_report_evidence", {
   id: uuid2("id").defaultRandom().primaryKey(),
   reportId: uuid2("report_id").notNull().references(() => order_reports.id, { onDelete: "cascade" }),
@@ -117482,6 +117640,78 @@ var seller_flags = pgTable("seller_flags", {
 }, (table) => [
   uniqueIndex("seller_flags_one_open").on(table.sellerId, table.kind).where(sql3`${table.closedAt} is null`),
   index("seller_flags_open_idx").on(table.kind, table.closedAt)
+]);
+var seller_media = pgTable("seller_media", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mediaType: text("media_type").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer2("size_bytes").notNull(),
+  sortOrder: integer2("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("seller_media_seller_order_idx").on(table.sellerId, table.sortOrder, table.createdAt)
+]);
+var listing_media = pgTable("listing_media", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  productId: uuid2("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mediaType: text("media_type").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer2("size_bytes").notNull(),
+  sortOrder: integer2("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("listing_media_product_order_idx").on(table.productId, table.sortOrder, table.createdAt),
+  index("listing_media_seller_idx").on(table.sellerId, table.createdAt)
+]);
+var carts = pgTable("carts", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  buyerId: text("buyer_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => /* @__PURE__ */ new Date).notNull()
+});
+var cart_items = pgTable("cart_items", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  cartId: uuid2("cart_id").notNull().references(() => carts.id, { onDelete: "cascade" }),
+  productId: uuid2("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  quantity: decimal("quantity", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => /* @__PURE__ */ new Date).notNull()
+}, (table) => [
+  uniqueIndex("cart_items_cart_product_unique").on(table.cartId, table.productId),
+  index("cart_items_cart_seller_idx").on(table.cartId, table.sellerId)
+]);
+var product_reviews = pgTable("product_reviews", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  orderId: uuid2("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  orderItemId: uuid2("order_item_id").notNull().unique().references(() => ordered_items.id, { onDelete: "cascade" }),
+  productId: uuid2("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  buyerId: text("buyer_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  rating: smallint("rating").notNull(),
+  review: text("review"),
+  sellerResponse: text("seller_response"),
+  ignoredAt: timestamp("ignored_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+}, (table) => [
+  index("product_reviews_product_created_idx").on(table.productId, table.createdAt),
+  index("product_reviews_order_buyer_idx").on(table.orderId, table.buyerId)
+]);
+var product_review_media = pgTable("product_review_media", {
+  id: uuid2("id").defaultRandom().primaryKey(),
+  reviewId: uuid2("review_id").notNull().references(() => product_reviews.id, { onDelete: "cascade" }),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer2("size_bytes").notNull(),
+  sortOrder: integer2("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("product_review_media_review_order_idx").on(table.reviewId, table.sortOrder, table.createdAt)
 ]);
 // node_modules/better-auth/dist/package.mjs
 var version2 = "1.7.25";
@@ -120500,6 +120730,40 @@ async function requireNoActiveTrustRestriction(tx, userId) {
 
 // src/utils/trust/read-account-block.ts
 async function readAccountBlock(userId) {
+  const [account] = await db2.select({
+    accountStatus: user.accountStatus,
+    suspendedUntil: user.suspendedUntil,
+    statusReason: user.statusReason
+  }).from(user).where(eq(user.id, userId)).limit(1);
+  if (account) {
+    if (account.accountStatus === "deactivated") {
+      return account.statusReason ? `Your account has been deactivated: ${account.statusReason}` : "Your account has been deactivated.";
+    }
+    if (account.accountStatus === "blocked") {
+      return account.statusReason ? `Your account has been blocked by an administrator: ${account.statusReason}` : "Your account has been blocked by an administrator.";
+    }
+    if (account.accountStatus === "suspended") {
+      const now = new Date;
+      if (account.suspendedUntil && account.suspendedUntil <= now) {
+        const openBlocks = await db2.select({ id: trust_actions.id }).from(trust_actions).where(and(eq(trust_actions.subjectId, userId), eq(trust_actions.actionType, "blocked"), isNull2(trust_actions.revokedAt))).limit(1);
+        await db2.update(user).set({
+          accountStatus: "active",
+          suspendedUntil: null,
+          statusReason: null,
+          isActive: openBlocks.length === 0
+        }).where(eq(user.id, userId));
+      } else if (account.suspendedUntil) {
+        const remaining = formatRemainingTime(account.suspendedUntil.getTime() - now.getTime());
+        const reason = account.statusReason || "Platform policy violation.";
+        return `Your account is suspended: ${reason} Suspension ends in ${remaining}.`;
+      } else {
+        return account.statusReason ? `Your administrator access is suspended: ${account.statusReason}` : "Your administrator access is suspended.";
+      }
+    }
+    if (account.accountStatus === "pending_accreditation") {
+      return "Your account is awaiting accreditation approval.";
+    }
+  }
   const open = await db2.select({
     id: trust_actions.id,
     actionType: trust_actions.actionType,
@@ -120521,17 +120785,24 @@ async function readAccountBlock(userId) {
     });
     return null;
   }
-  return "Your account is paused. Please restore your account to continue.";
+  return null;
 }
 
 // src/utils/trust/read-login-block.ts
 async function readLoginBlock(userId) {
-  const [account] = await db2.select({ isActive: user.isActive }).from(user).where(eq(user.id, userId)).limit(1);
+  const [account] = await db2.select({ isActive: user.isActive, accountStatus: user.accountStatus }).from(user).where(eq(user.id, userId)).limit(1);
   if (!account)
     return null;
-  if (!account.isActive)
+  if (account.accountStatus === "pending_accreditation")
+    return null;
+  if (!account.isActive || account.accountStatus !== "active") {
     return readAccountBlock(userId);
-  const [pause] = await db2.select({ reason: trust_actions.reason, endsAt: trust_actions.endsAt, createdAt: trust_actions.createdAt }).from(trust_actions).where(and(eq(trust_actions.subjectId, userId), eq(trust_actions.actionType, "temporary_restriction"), isNull2(trust_actions.revokedAt))).orderBy(desc(trust_actions.createdAt)).limit(1);
+  }
+  const [pause] = await db2.select({
+    reason: trust_actions.reason,
+    endsAt: trust_actions.endsAt,
+    createdAt: trust_actions.createdAt
+  }).from(trust_actions).where(and(eq(trust_actions.subjectId, userId), eq(trust_actions.actionType, "temporary_restriction"), isNull2(trust_actions.revokedAt))).orderBy(desc(trust_actions.createdAt)).limit(1);
   if (!pause || restrictionEnd(pause.endsAt, pause.createdAt) <= new Date)
     return null;
   return pausedMessage(pause.reason, pause.endsAt, pause.createdAt);
@@ -120580,7 +120851,132 @@ async function verifyRecaptcha(headers) {
   }
 }
 
+// src/utils/feature-flags/index.ts
+var SUPPORTED_FEATURE_FLAGS = {
+  accreditation: {
+    key: "accreditation",
+    defaultEnabled: false,
+    description: "Switches Buyer and Seller registration between document review (enabled) and email OTP verification (disabled)."
+  }
+};
+var FLAG_CACHE_TTL_MS = 1e4;
+var flagCache = new Map;
+function isSupportedFeatureFlag(key) {
+  return Object.prototype.hasOwnProperty.call(SUPPORTED_FEATURE_FLAGS, key);
+}
+function forgetFeatureFlag(key) {
+  if (key)
+    flagCache.delete(key);
+  else
+    flagCache.clear();
+}
+async function readFeatureFlag(key) {
+  const now = Date.now();
+  const cached = flagCache.get(key);
+  if (cached && now - cached.cachedAt <= FLAG_CACHE_TTL_MS) {
+    return cached.state;
+  }
+  const def = SUPPORTED_FEATURE_FLAGS[key];
+  const [row] = await db2.select().from(system_feature_flags).where(eq(system_feature_flags.key, key)).limit(1);
+  const state = {
+    key,
+    enabled: row ? Boolean(row.enabled) : def.defaultEnabled,
+    description: row?.description ?? def.description,
+    updatedBy: row?.updatedBy ?? null,
+    updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null
+  };
+  flagCache.set(key, { state, cachedAt: now });
+  return state;
+}
+async function isFeatureEnabled(key) {
+  const flag = await readFeatureFlag(key);
+  return flag.enabled;
+}
+async function listFeatureFlags() {
+  const keys = Object.keys(SUPPORTED_FEATURE_FLAGS);
+  return Promise.all(keys.map((key) => readFeatureFlag(key)));
+}
+
+// src/utils/admin-access/index.ts
+function resolveActorAdminRole(roles) {
+  return roles.includes("super_admin") ? "super_admin" : "admin";
+}
+function assertNotSelf(actorId, targetId, actionLabel = "modify your own account") {
+  if (actorId === targetId) {
+    throw new OrderError(403, `You cannot ${actionLabel}.`);
+  }
+}
+async function lockTargetAccount(tx, targetId) {
+  const [row] = await tx.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    suspendedUntil: user.suspendedUntil,
+    statusReason: user.statusReason,
+    isActive: user.isActive,
+    emailVerified: user.emailVerified,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt
+  }).from(user).where(eq(user.id, targetId)).for("update").limit(1);
+  if (!row)
+    throw new OrderError(404, "Account not found.");
+  return {
+    ...row,
+    role: row.role ?? [],
+    accountStatus: row.accountStatus
+  };
+}
+function assertTargetIsAdminOnly(target) {
+  if (target.role.includes("super_admin")) {
+    throw new OrderError(403, "Super Admin accounts cannot be managed through Admin controls.");
+  }
+  if (!target.role.includes("admin")) {
+    throw new OrderError(404, "Admin account not found.");
+  }
+}
+function assertTargetIsBuyerOrSeller(target) {
+  if (target.role.includes("admin") || target.role.includes("super_admin")) {
+    throw new OrderError(403, "Moderation actions only apply to Buyers and Sellers.");
+  }
+  if (!target.role.includes("buyer") && !target.role.includes("seller")) {
+    throw new OrderError(400, "Target account is neither a Buyer nor a Seller.");
+  }
+}
+async function assertHasInReviewReport(tx, targetUserId, reportId) {
+  if (reportId) {
+    const [matched] = await tx.select({ id: order_reports.id, status: order_reports.status, subjectId: order_reports.subjectId }).from(order_reports).where(eq(order_reports.id, reportId)).limit(1);
+    if (!matched || matched.subjectId !== targetUserId) {
+      throw new OrderError(404, "Report not found for this user.");
+    }
+    if (matched.status !== "in_review") {
+      throw new OrderError(409, "The selected report must have status in_review before taking moderation action.");
+    }
+    return matched.id;
+  }
+  const [openInReview] = await tx.select({ id: order_reports.id }).from(order_reports).where(and(eq(order_reports.subjectId, targetUserId), eq(order_reports.status, "in_review"))).orderBy(desc(order_reports.createdAt)).limit(1);
+  if (!openInReview) {
+    throw new OrderError(409, "An in_review report for this user is required before moderating.");
+  }
+  return openInReview.id;
+}
+async function revokeUserSessions(tx, userId) {
+  await tx.delete(session).where(eq(session.userId, userId));
+}
+function resolveWebAppBaseUrl() {
+  const explicit = process.env.WEB_APP_URL?.trim();
+  if (explicit)
+    return explicit.replace(/\/$/, "");
+  const firstTrusted = (process.env.WEB_TRUSTED_ORIGINS ?? "").split(",").map((origin) => origin.trim()).find(Boolean);
+  if (firstTrusted)
+    return firstTrusted.replace(/\/$/, "");
+  return "http://localhost:3001";
+}
+
 // src/modules/auth/index.ts
+var webBaseUrl = resolveWebAppBaseUrl();
 var auth = betterAuth({
   basePath: "/api/auth",
   baseURL: process.env.BETTER_AUTH_URL || undefined,
@@ -120598,6 +120994,7 @@ var auth = betterAuth({
   },
   trustedOrigins: [
     "agrivive://",
+    webBaseUrl,
     ...[
       "exp://",
       "http://localhost:*",
@@ -120628,7 +121025,12 @@ var auth = betterAuth({
       disableSignUp: true,
       overrideDefaultEmailVerification: true,
       storeOTP: "hashed",
-      sendVerificationOTP: ({ email, otp, type }) => sendAuthCode(email, otp, type)
+      sendVerificationOTP: async ({ email, otp, type }) => {
+        if (type === "email-verification" && await isFeatureEnabled("accreditation")) {
+          return;
+        }
+        return sendAuthCode(email, otp, type);
+      }
     }),
     twoFactor2({ issuer: "Agrivive" }),
     ...isRecaptchaEnabled() ? [
@@ -120653,6 +121055,19 @@ var auth = betterAuth({
         returned: true,
         input: false
       },
+      accountStatus: {
+        defaultValue: "active",
+        type: "string",
+        required: true,
+        returned: true,
+        input: false
+      },
+      phone: {
+        type: "string",
+        required: false,
+        returned: true,
+        input: false
+      },
       isActive: {
         defaultValue: true,
         type: "boolean",
@@ -120663,6 +121078,26 @@ var auth = betterAuth({
     }
   },
   databaseHooks: {
+    user: {
+      create: {
+        before: async (incomingUser) => {
+          const roles = Array.isArray(incomingUser.role) ? incomingUser.role : [];
+          if (roles.includes("admin") || roles.includes("super_admin")) {
+            return;
+          }
+          if (await isFeatureEnabled("accreditation")) {
+            return {
+              data: {
+                ...incomingUser,
+                accountStatus: "pending_accreditation",
+                isActive: false,
+                emailVerified: true
+              }
+            };
+          }
+        }
+      }
+    },
     session: {
       create: {
         before: async (session) => {
@@ -120678,7 +121113,18 @@ var auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: true
+    requireEmailVerification: true,
+    async sendResetPassword({ user: targetUser, token }) {
+      const resetLink = `${resolveWebAppBaseUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+      await sendEmail(targetUser.email, "Reset your Agrivive password", `Hello ${targetUser.name || "there"},
+
+A password reset was requested for your Agrivive account.
+
+Open this link within 1 hour to set a new password:
+${resetLink}
+
+If you did not expect this email, you can ignore it.`, `reset-password:${targetUser.id}:${token}`);
+    }
   }
 });
 
@@ -120706,62 +121152,179 @@ function forgetUserStatus(userId) {
   userStatusCache.delete(userId);
 }
 
+// src/utils/admin-permissions/index.ts
+var ADMIN_PERMISSIONS = [
+  "accreditation.review",
+  "reports.manage",
+  "users.warn",
+  "users.suspend",
+  "users.block"
+];
+var INVESTIGATION_PERMISSIONS = [
+  "reports.manage",
+  "users.warn",
+  "users.suspend",
+  "users.block"
+];
+var permissionSet = new Set(ADMIN_PERMISSIONS);
+function isAdminPermission(value) {
+  return permissionSet.has(value);
+}
+function effectiveAdminPermissions(roles, granted) {
+  if (roles.includes("super_admin")) {
+    return [...ADMIN_PERMISSIONS];
+  }
+  if (!roles.includes("admin")) {
+    return [];
+  }
+  const unique = new Set;
+  for (const perm of granted) {
+    if (isAdminPermission(perm))
+      unique.add(perm);
+  }
+  return [...unique];
+}
+
 // src/modules/auth/services/auth.session.ts
 var sellerRoute = new Elysia({ name: "auth.session" });
+async function loadCachedStatus(userId) {
+  const now = Date.now();
+  const existing = userStatusCache.get(userId);
+  if (existing && now - existing.cachedAt <= STATUS_CACHE_TTL_MS)
+    return existing;
+  const [current] = await db2.select({
+    role: user.role,
+    isActive: user.isActive,
+    accountStatus: user.accountStatus,
+    suspendedUntil: user.suspendedUntil,
+    statusReason: user.statusReason,
+    email: user.email
+  }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!current)
+    return null;
+  const roles = current.role ?? [];
+  let accountStatus = current.accountStatus;
+  let isActive = Boolean(current.isActive);
+  let blockReason;
+  if (accountStatus !== "pending_accreditation" && (!isActive || accountStatus !== "active")) {
+    blockReason = await readAccountBlock(userId) ?? undefined;
+    if (!blockReason) {
+      isActive = true;
+      accountStatus = "active";
+    }
+  }
+  let granted = [];
+  if (roles.includes("admin") && !roles.includes("super_admin")) {
+    const permRows = await db2.select({ permission: admin_permissions.permission }).from(admin_permissions).where(eq(admin_permissions.adminId, userId));
+    granted = permRows.map((row) => row.permission);
+  }
+  const cached = {
+    isActive,
+    accountStatus,
+    suspendedUntil: current.suspendedUntil,
+    statusReason: current.statusReason,
+    role: roles,
+    permissions: effectiveAdminPermissions(roles, granted),
+    email: current.email,
+    blockReason,
+    cachedAt: now
+  };
+  if (userStatusCache.size > 5000)
+    userStatusCache.clear();
+  userStatusCache.set(userId, cached);
+  return cached;
+}
+function expandUserRoles(cached) {
+  const userRoles = [...cached.role];
+  const stakeholderEmails = new Set((process.env.STAKEHOLDER_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+  if (!userRoles.includes("admin") && !userRoles.includes("super_admin") && stakeholderEmails.has(cached.email.toLowerCase()) && !userRoles.includes("stakeholder")) {
+    userRoles.push("stakeholder");
+  }
+  return userRoles;
+}
 var sessionAuth = new Elysia().macro({
   role: (allowedRoles = []) => ({
     async resolve({ request, status }) {
-      const authSession = await auth.api.getSession({
-        headers: request.headers
-      });
-      if (!authSession) {
+      const authSession = await auth.api.getSession({ headers: request.headers });
+      if (!authSession)
         return status(401, { message: "Please sign in to continue." });
+      const cached = await loadCachedStatus(authSession.user.id);
+      if (!cached)
+        return status(403, { message: "Account not found or access denied." });
+      if (cached.accountStatus === "pending_accreditation") {
+        return status(403, { code: "ACCREDITATION_PENDING", message: "Your account is awaiting accreditation approval." });
       }
-      const now = Date.now();
-      let cached = userStatusCache.get(authSession.user.id);
-      if (!cached || now - cached.cachedAt > STATUS_CACHE_TTL_MS) {
-        const [current] = await db2.select({ role: user.role, isActive: user.isActive, email: user.email }).from(user).where(eq(user.id, authSession.user.id)).limit(1);
-        if (!current) {
-          return status(403, { message: "Account not found or access denied." });
-        }
-        let isActive = Boolean(current.isActive);
-        let blockReason;
-        if (!isActive) {
-          blockReason = await readAccountBlock(authSession.user.id) ?? undefined;
-          if (!blockReason)
-            isActive = true;
-        }
-        cached = {
-          isActive,
-          role: current.role ?? [],
-          email: current.email,
-          blockReason,
-          cachedAt: now
-        };
-        if (userStatusCache.size > 5000)
-          userStatusCache.clear();
-        userStatusCache.set(authSession.user.id, cached);
-      }
-      if (!cached.isActive) {
-        return status(403, {
-          message: cached.blockReason || "Your account is paused. Please restore your account to continue."
-        });
+      if (!cached.isActive || cached.accountStatus !== "active") {
+        return status(403, { message: cached.blockReason || "Your account is paused. Please restore your account to continue." });
       }
       touchUserActivity(authSession.user.id);
-      const userRoles = [...cached.role ?? []];
-      const stakeholderEmails = new Set((process.env.STAKEHOLDER_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
-      if (stakeholderEmails.has(cached.email.toLowerCase()) && !userRoles.includes("stakeholder")) {
-        userRoles.push("stakeholder");
-      }
-      const hasAllowedRole = userRoles.some((role) => allowedRoles.includes(role));
-      if (!hasAllowedRole) {
-        const required = allowedRoles.map((r) => r === "buyer" ? "buyer" : r === "seller" ? "seller" : r).join(" or ");
-        return status(403, {
-          message: `You do not have permission to do that. This action requires a ${required} account.`
-        });
+      const userRoles = expandUserRoles(cached);
+      if (!userRoles.some((role) => allowedRoles.includes(role))) {
+        return status(403, { message: `You do not have permission to do that. This action requires a ${allowedRoles.join(" or ")} account.` });
       }
       return {
-        user: { ...authSession.user, role: userRoles, isActive: cached.isActive },
+        user: { ...authSession.user, role: userRoles, isActive: cached.isActive, accountStatus: cached.accountStatus, permissions: cached.permissions },
+        session: authSession.session
+      };
+    }
+  }),
+  adminGuard: (opts) => ({
+    async resolve({ request, status }) {
+      const authSession = await auth.api.getSession({ headers: request.headers });
+      if (!authSession)
+        return status(401, { message: "Please sign in to continue." });
+      const cached = await loadCachedStatus(authSession.user.id);
+      if (!cached)
+        return status(403, { message: "Account not found or access denied." });
+      if (!cached.isActive || cached.accountStatus !== "active") {
+        return status(403, { message: cached.blockReason || "Your administrator access is currently inactive." });
+      }
+      const userRoles = cached.role;
+      const isSuperAdmin = userRoles.includes("super_admin");
+      if (!isSuperAdmin && !userRoles.includes("admin")) {
+        return status(403, { message: "Administrator access is required." });
+      }
+      if (opts.featureFlag && !isSuperAdmin && !await isFeatureEnabled(opts.featureFlag)) {
+        return status(403, { code: "FEATURE_DISABLED", message: `The ${opts.featureFlag} feature is currently disabled.` });
+      }
+      if (opts.permission && !isSuperAdmin && !cached.permissions.includes(opts.permission)) {
+        return status(403, { message: `Missing required permission: ${opts.permission}.` });
+      }
+      if (opts.anyPermission && !isSuperAdmin && !opts.anyPermission.some((perm) => cached.permissions.includes(perm))) {
+        return status(403, { message: "You do not have permission to access this moderation view." });
+      }
+      touchUserActivity(authSession.user.id);
+      return {
+        user: { ...authSession.user, role: userRoles, isActive: cached.isActive, accountStatus: cached.accountStatus, permissions: cached.permissions },
+        session: authSession.session
+      };
+    }
+  }),
+  applicantGuard: (opts = {}) => ({
+    async resolve({ request, status }) {
+      const authSession = await auth.api.getSession({ headers: request.headers });
+      if (!authSession)
+        return status(401, { message: "Please sign in to continue." });
+      const cached = await loadCachedStatus(authSession.user.id);
+      if (!cached)
+        return status(403, { message: "Account not found or access denied." });
+      const userRoles = cached.role;
+      if (userRoles.includes("admin") || userRoles.includes("super_admin")) {
+        return status(403, { message: "Administrators cannot use applicant or generic document endpoints." });
+      }
+      const allowed = opts.roles ?? ["buyer", "seller"];
+      if (!userRoles.some((role) => allowed.includes(role))) {
+        return status(403, { message: "This action is only available to Buyer or Seller accounts." });
+      }
+      if (cached.accountStatus !== "pending_accreditation" && !(cached.accountStatus === "active" && cached.isActive)) {
+        return status(403, { message: cached.blockReason || "Your account cannot access this resource right now." });
+      }
+      if (opts.featureFlag && !await isFeatureEnabled(opts.featureFlag)) {
+        return status(403, { code: "FEATURE_DISABLED", message: `The ${opts.featureFlag} feature is currently disabled.` });
+      }
+      touchUserActivity(authSession.user.id);
+      return {
+        user: { ...authSession.user, role: userRoles, isActive: cached.isActive, accountStatus: cached.accountStatus, permissions: cached.permissions },
         session: authSession.session
       };
     }
@@ -120827,14 +121390,14 @@ var authPasswordRoute = new Elysia({ prefix: "/auth" }).use(sessionAuth).get("/p
   } catch (error) {
     return passwordFailure(error, status);
   }
-}, { role: ["buyer", "seller"] }).post("/password", async ({ session, request, body, status }) => {
+}, { role: ["buyer", "seller", "admin", "super_admin"] }).post("/password", async ({ session, request, body, status }) => {
   try {
     return await setGoogleAccountPassword(session.userId, request.headers, body);
   } catch (error) {
     return passwordFailure(error, status);
   }
 }, {
-  role: ["buyer", "seller"],
+  role: ["buyer", "seller", "admin", "super_admin"],
   body: authPasswordSetBody
 });
 
@@ -120861,7 +121424,8 @@ async function checkEmailRoleStatus(email, targetRole) {
     id: user.id,
     email: user.email,
     role: user.role,
-    isActive: user.isActive
+    isActive: user.isActive,
+    accountStatus: user.accountStatus
   }).from(user).where(eq(user.email, cleanEmail)).limit(1);
   if (!existing) {
     return {
@@ -120874,6 +121438,16 @@ async function checkEmailRoleStatus(email, targetRole) {
     };
   }
   const currentRoles = existing.role ?? [];
+  if (currentRoles.includes("admin") || currentRoles.includes("super_admin")) {
+    return {
+      exists: true,
+      roleCount: currentRoles.length,
+      currentRoles,
+      canUseEmail: false,
+      hasTargetRole: false,
+      message: "Administrator accounts cannot be registered as Buyer or Seller."
+    };
+  }
   const roleCount = currentRoles.length;
   const hasTargetRole = currentRoles.includes(targetRole);
   if (roleCount >= 2) {
@@ -120918,11 +121492,13 @@ async function registerOrExpandRole(headers, input) {
   if (targetRole !== "buyer" && targetRole !== "seller") {
     throw new OrderError(400, "Invalid target role");
   }
+  const accreditationEnabled = await isFeatureEnabled("accreditation");
   const [existing] = await db2.select({
     id: user.id,
     email: user.email,
     role: user.role,
     isActive: user.isActive,
+    accountStatus: user.accountStatus,
     emailVerified: user.emailVerified
   }).from(user).where(eq(user.email, cleanEmail)).limit(1);
   if (!existing) {
@@ -120938,14 +121514,22 @@ async function registerOrExpandRole(headers, input) {
       if (response?.user?.id) {
         await db2.update(user).set({
           ...targetRole === "seller" ? { role: ["seller", "buyer"] } : {},
+          ...accreditationEnabled ? {
+            accountStatus: "pending_accreditation",
+            isActive: false,
+            emailVerified: true
+          } : {},
           termsAcceptedAt: new Date,
           termsVersion: input.termsVersion
         }).where(eq(user.id, response.user.id));
+        forgetUserStatus(response.user.id);
       }
       const resAny = response;
       return {
         isNewAccount: true,
         roleAdded: false,
+        registrationMode: accreditationEnabled ? "accreditation" : "otp",
+        accreditationRequired: accreditationEnabled,
         user: response?.user,
         session: resAny?.session ?? null,
         token: response?.token
@@ -120956,10 +121540,16 @@ async function registerOrExpandRole(headers, input) {
       throw new OrderError(400, err?.message || "Failed to create account");
     }
   }
-  if (!existing.isActive) {
+  const currentRoles = existing.role ?? [];
+  if (currentRoles.includes("admin") || currentRoles.includes("super_admin")) {
+    throw new OrderError(403, "Administrator accounts cannot add Buyer or Seller roles.");
+  }
+  if (existing.accountStatus !== "active" && existing.accountStatus !== "pending_accreditation") {
+    throw new OrderError(403, "Account is restricted or deactivated");
+  }
+  if (existing.accountStatus === "active" && !existing.isActive) {
     throw new OrderError(403, "Account is deactivated");
   }
-  const currentRoles = existing.role ?? [];
   if (currentRoles.includes(targetRole)) {
     throw new OrderError(409, `An account with this email is already registered as a ${targetRole === "seller" ? "Seller" : "Buyer"}. Please sign in instead.`);
   }
@@ -120973,10 +121563,7 @@ async function registerOrExpandRole(headers, input) {
   let signInRes;
   try {
     signInRes = await auth.api.signInEmail({
-      body: {
-        email: cleanEmail,
-        password: input.password
-      },
+      body: { email: cleanEmail, password: input.password },
       headers
     });
   } catch {
@@ -120992,6 +121579,8 @@ async function registerOrExpandRole(headers, input) {
     isNewAccount: false,
     roleAdded: true,
     targetRole,
+    registrationMode: accreditationEnabled ? "accreditation" : "otp",
+    accreditationRequired: existing.accountStatus === "pending_accreditation",
     user: {
       ...signInRes?.user,
       role: updatedRoles
@@ -121002,6 +121591,15 @@ async function registerOrExpandRole(headers, input) {
   };
 }
 
+// src/modules/auth/services/auth.features.ts
+async function readPublicAuthFeatures() {
+  const accreditation = await isFeatureEnabled("accreditation");
+  return {
+    accreditation,
+    registrationMode: accreditation ? "accreditation" : "otp"
+  };
+}
+
 // src/modules/auth/index/auth.role-register.ts
 function roleAuthFailure(error, status) {
   if (error instanceof OrderError)
@@ -121009,7 +121607,7 @@ function roleAuthFailure(error, status) {
   console.error("Role auth operation failed", error);
   return status(500, { message: "Role operation failed" });
 }
-var authRoleRegisterRoute = new Elysia({ prefix: "/auth" }).post("/check-email", async ({ body, status }) => {
+var authRoleRegisterRoute = new Elysia({ prefix: "/auth" }).get("/features", async () => readPublicAuthFeatures()).post("/check-email", async ({ body, status }) => {
   try {
     const result = await checkEmailRoleStatus(body.email, body.targetRole);
     return status(200, result);
@@ -126599,174 +127197,6 @@ var openapi = ({
 };
 var index_default = openapi;
 
-// src/modules/seller/model/seller.product.ts
-var sellerProductId = t.Object({ id: t.String({ format: "uuid" }) });
-var sellerProductType = t.Union([
-  t.Literal("Leafy Greens"),
-  t.Literal("Root Vegetables"),
-  t.Literal("Bulb Vegetables"),
-  t.Literal("Stem Vegetables"),
-  t.Literal("Flower Vegetables"),
-  t.Literal("Fruit Vegetables"),
-  t.Literal("Pod Vegetables"),
-  t.Literal("Tuber Vegetables"),
-  t.Literal("Seed Vegetables")
-]);
-var sellerProductScalingType = t.Union([
-  t.Literal("sack"),
-  t.Literal("kilo"),
-  t.Literal("pile")
-]);
-var sellerProductUpdate = t.Object({
-  catalogId: t.Optional(t.String({ format: "uuid" })),
-  imagUrl: t.Optional(t.String({ format: "uri" })),
-  productPrice: t.Optional(t.Number({ minimum: 1, maximum: 99999999.99 })),
-  priceReductionAmount: t.Optional(t.Number({ minimum: 0, maximum: 99999999.99 })),
-  minimumPrice: t.Optional(t.Nullable(t.Number({ minimum: 1, maximum: 99999999.99 }))),
-  isMarketable: t.Optional(t.Boolean()),
-  lowStockThreshold: t.Optional(t.Nullable(t.Number({ minimum: 0, maximum: 99999999.99 })))
-}, { minProperties: 1, additionalProperties: false });
-var sellerProductRestock = t.Object({ quantity: t.Number({ minimum: 0.01, maximum: 99999999 }) });
-var sellerProductListQuery = t.Object({
-  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, default: 20 })),
-  cursor: t.Optional(t.String({ format: "uuid" }))
-});
-
-// src/modules/seller/model/seller.product.create.ts
-var sellerProductCreate = t.Object({
-  catalogId: t.String({
-    format: "uuid",
-    error: "Choose a vegetable from the catalog"
-  }),
-  imagUrl: t.String({
-    format: "uri",
-    error: "A valid image URL is required"
-  }),
-  productPrice: t.Numeric({
-    minimum: 1,
-    maximum: 99999999.99,
-    error: "price must be between 1 and 99999999.99"
-  }),
-  priceReductionAmount: t.Optional(t.Number({ minimum: 0, maximum: 99999999.99 })),
-  minimumPrice: t.Optional(t.Nullable(t.Number({ minimum: 1, maximum: 99999999.99 }))),
-  productQty: t.Numeric({
-    minimum: 0.01,
-    maximum: 99999999,
-    error: "quantity must be between 0.01 and 99999999"
-  }),
-  scalingType: sellerProductScalingType,
-  isMarketable: t.Boolean(),
-  lowStockThreshold: t.Optional(t.Nullable(t.Number({ minimum: 0, maximum: 99999999.99 })))
-});
-
-// src/utils/order-amount/index.ts
-function centsFromDecimal(value) {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value);
-  if (!match)
-    throw new Error("Invalid monetary amount");
-  return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
-}
-function decimalFromCents(cents) {
-  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
-}
-function quantityToHundredths(quantity) {
-  if (!Number.isFinite(quantity) || quantity < 0.01 || quantity > 99999999) {
-    return null;
-  }
-  const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(String(quantity));
-  if (!match)
-    return null;
-  return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
-}
-function priceToCents(price) {
-  if (!Number.isFinite(price) || price < 1 || price > 99999999.99)
-    return null;
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(price));
-  if (!match)
-    return null;
-  return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
-}
-function multiplyPrice(price, quantity) {
-  const hundredths = quantityToHundredths(quantity);
-  if (hundredths === null)
-    throw new Error("Invalid quantity");
-  return decimalFromCents((centsFromDecimal(price) * hundredths + 50n) / 100n);
-}
-function sumAmounts(amounts) {
-  return decimalFromCents(amounts.reduce((total, amount) => total + centsFromDecimal(amount), 0n));
-}
-
-// src/utils/seller-profile-completion/index.ts
-function isSellerProfileComplete(profile) {
-  return !!profile?.isCurrent && !!profile.shopName.trim() && !!profile.detailAddress.trim() && (profile.phoneNumber?.trim().length ?? 0) >= 7 && profile.latitude !== null && Number.isFinite(profile.latitude) && profile.latitude >= -90 && profile.latitude <= 90 && profile.longitude !== null && Number.isFinite(profile.longitude) && profile.longitude >= -180 && profile.longitude <= 180;
-}
-
-// src/utils/seller-access/index.ts
-async function requireVerifiedSeller(tx, sellerId, requireProfile = true, allowTrustAccess = false) {
-  const [account] = await tx.select({
-    isActive: user.isActive,
-    roles: user.role,
-    emailVerified: user.emailVerified
-  }).from(user).where(eq(user.id, sellerId)).limit(1);
-  if (!account?.isActive)
-    throw new OrderError(403, "Account is inactive");
-  if (!account.emailVerified) {
-    throw new OrderError(403, "Email OTP verification is required");
-  }
-  if (requireProfile) {
-    if (!account.roles?.includes("seller"))
-      throw new OrderError(403, "Seller role required");
-    const [profile] = await tx.select().from(sellers_profile).where(and(eq(sellers_profile.userId, sellerId), eq(sellers_profile.isCurrent, true))).limit(1);
-    if (!isSellerProfileComplete(profile))
-      throw new OrderError(403, "Complete seller profile required");
-  }
-}
-async function requireSellerMayList(tx, sellerId) {
-  await requireVerifiedSeller(tx, sellerId);
-  await requireNoActiveTrustRestriction(tx, sellerId);
-}
-async function requireSellerScanAccess(tx, sellerId, orderId) {
-  const [account] = await tx.select({ isActive: user.isActive, roles: user.role }).from(user).where(eq(user.id, sellerId)).limit(1);
-  if (!account?.isActive || !account.roles?.includes("seller")) {
-    throw new OrderError(403, "Seller account is inactive");
-  }
-  try {
-    await requireVerifiedSeller(tx, sellerId);
-    return;
-  } catch (error) {
-    if (!(error instanceof OrderError) || error.statusCode !== 403)
-      throw error;
-  }
-  const [grace] = await tx.select({ graceUntil: seller_scan_grace.graceUntil }).from(seller_scan_grace).where(and(eq(seller_scan_grace.orderId, orderId), eq(seller_scan_grace.sellerId, sellerId))).limit(1);
-  if (!grace || grace.graceUntil <= new Date) {
-    throw new OrderError(403, "Email verification and a complete seller profile are required");
-  }
-}
-async function sellerReadableOrderIds(tx, sellerId) {
-  const [account] = await tx.select({ isActive: user.isActive, roles: user.role }).from(user).where(eq(user.id, sellerId)).limit(1);
-  if (!account?.isActive || !account.roles?.includes("seller"))
-    throw new OrderError(403, "Seller account is inactive");
-  try {
-    await requireVerifiedSeller(tx, sellerId);
-    return null;
-  } catch (error) {
-    if (!(error instanceof OrderError) || error.statusCode !== 403)
-      throw error;
-  }
-  const rows = await tx.select({ orderId: seller_scan_grace.orderId }).from(seller_scan_grace).where(and(eq(seller_scan_grace.sellerId, sellerId), gt(seller_scan_grace.graceUntil, new Date)));
-  return rows.map((row) => row.orderId);
-}
-
-// src/utils/product-threshold/index.ts
-function validateLowStockThreshold(value) {
-  if (value == null)
-    return;
-  const scaled = value * 100;
-  if (!Number.isFinite(value) || value < 0 || value > 99999999.99 || Math.abs(scaled - Math.round(scaled)) > 0.00001) {
-    throw new OrderError(400, "Low-stock threshold must be nonnegative with at most two decimal places");
-  }
-}
-
 // node_modules/@aws-sdk/checksums/dist-cjs/submodules/flexible-checksums/index.js
 var { setFeature } = require_client4();
 var { HttpRequest } = require_protocols();
@@ -127776,7 +128206,7 @@ var import_endpoints5 = __toESM(require_endpoints());
 var import_event_streams2 = __toESM(require_event_streams());
 var import_protocols6 = __toESM(require_protocols());
 var import_retry4 = __toESM(require_retry());
-var import_schema33 = __toESM(require_schema());
+var import_schema35 = __toESM(require_schema());
 
 // node_modules/@aws-sdk/client-s3/dist-es/auth/httpAuthSchemeProvider.js
 var import_httpAuthSchemes = __toESM(require_httpAuthSchemes());
@@ -129939,7 +130369,7 @@ var _mw11 = (Command, cs, config, o) => [
 ];
 
 // node_modules/@aws-sdk/client-s3/dist-es/schemas/schemas_0.js
-var import_schema32 = __toESM(require_schema());
+var import_schema34 = __toESM(require_schema());
 
 // node_modules/@aws-sdk/client-s3/dist-es/models/S3ServiceException.js
 var import_client5 = __toESM(require_client3());
@@ -131309,10 +131739,10 @@ var _xawob = "x-amz-write-offset-bytes";
 var _xawrl = "x-amz-website-redirect-location";
 var _xs = "xsi:type";
 var n0 = "com.amazonaws.s3";
-var _s_registry = import_schema32.TypeRegistry.for(_s);
+var _s_registry = import_schema34.TypeRegistry.for(_s);
 var S3ServiceException$ = [-3, _s, "S3ServiceException", 0, [], []];
 _s_registry.registerError(S3ServiceException$, S3ServiceException);
-var n0_registry = import_schema32.TypeRegistry.for(n0);
+var n0_registry = import_schema34.TypeRegistry.for(n0);
 var AccessDenied$ = [
   -3,
   n0,
@@ -136343,7 +136773,7 @@ class S3Client extends import_client25.Client {
     const _config_10 = $resolveS3Config(_config_9, { session: [() => this, CreateSessionCommand] });
     const _config_11 = resolveRuntimeExtensions2(_config_10, configuration?.extensions || []);
     this.config = _config_11;
-    this.middlewareStack.use(import_schema33.getSchemaSerdePlugin(this.config));
+    this.middlewareStack.use(import_schema35.getSchemaSerdePlugin(this.config));
     this.middlewareStack.use(import_client24.getUserAgentPlugin(this.config));
     this.middlewareStack.use(import_retry4.getRetryPlugin(this.config));
     this.middlewareStack.use(import_protocols6.getContentLengthPlugin(this.config));
@@ -136367,6 +136797,10 @@ class S3Client extends import_client25.Client {
   destroy() {
     super.destroy();
   }
+}
+
+// node_modules/@aws-sdk/client-s3/dist-es/commands/DeleteObjectCommand.js
+class DeleteObjectCommand extends command(_ep0, _mw0, "DeleteObject", DeleteObject$) {
 }
 
 // node_modules/@aws-sdk/client-s3/dist-es/commands/GetObjectCommand.js
@@ -136536,6 +136970,30 @@ async function uploadToS3(params) {
   return `https://${bucket}.s3.${region}.amazonaws.com/${params.key}`;
 }
 
+// src/utils/s3/private-download.ts
+var PLAYABLE_VIDEO_TYPES = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/mp4",
+  webm: "video/webm",
+  ogv: "video/ogg"
+};
+function responseContentTypeForKey(key) {
+  const ext = key.split("?")[0]?.split(".").pop()?.toLowerCase() ?? "";
+  return PLAYABLE_VIDEO_TYPES[ext];
+}
+async function createPrivateDownloadUrl(key, expiresIn = 300) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  if (!bucket)
+    throw new Error("AWS_S3_BUCKET_NAME is required");
+  const responseContentType = responseContentTypeForKey(key);
+  return getSignedUrl(getS3Client(), new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    ...responseContentType ? { ResponseContentType: responseContentType } : {}
+  }), { expiresIn });
+}
+
 // src/utils/product-image/index.ts
 function imageLocation(imageUrl) {
   let url;
@@ -136576,6 +137034,240 @@ async function getProductImageDisplayUrl(imageUrl, sellerId) {
     Bucket: bucket,
     Key: decodeURIComponent(url.pathname.slice(1))
   }), { expiresIn: 3600 });
+}
+
+// src/utils/listing-media/index.ts
+var MAX_LISTING_MEDIA = 9;
+var MAX_LISTING_IMAGE_BYTES = 15 * 1024 * 1024;
+var MAX_LISTING_VIDEO_BYTES = 50 * 1024 * 1024;
+async function readListingMediaMap(productIds) {
+  const byProduct = new Map;
+  if (!productIds.length)
+    return byProduct;
+  const rows = await db2.select().from(listing_media).where(inArray(listing_media.productId, productIds)).orderBy(asc(listing_media.sortOrder), asc(listing_media.createdAt));
+  const signedUrls = await Promise.all(rows.map((row) => createPrivateDownloadUrl(row.objectKey, 3600).catch(() => null)));
+  rows.forEach((row, index) => {
+    const list = byProduct.get(row.productId) ?? [];
+    list.push({
+      id: row.id,
+      mediaType: row.mediaType,
+      contentType: row.contentType,
+      sizeBytes: row.sizeBytes,
+      sortOrder: row.sortOrder,
+      displayUrl: signedUrls[index] ?? null,
+      createdAt: row.createdAt.toISOString()
+    });
+    byProduct.set(row.productId, list);
+  });
+  return byProduct;
+}
+async function resolvePrimaryListingImage(media, legacyImageUrl, sellerId) {
+  const legacyUrl = await getProductImageDisplayUrl(legacyImageUrl ?? null, sellerId);
+  if (legacyUrl)
+    return legacyUrl;
+  const firstImage = media.find((item) => item.mediaType === "image" && item.displayUrl);
+  return firstImage?.displayUrl ?? null;
+}
+
+// src/modules/seller/model/seller.product.ts
+var sellerProductAbout = {
+  description: t.Optional(t.Nullable(t.String({ maxLength: 500 }))),
+  storageTip: t.Optional(t.Nullable(t.String({ maxLength: 200 }))),
+  bestFor: t.Optional(t.Nullable(t.String({ maxLength: 200 })))
+};
+var sellerProductId = t.Object({ id: t.String({ format: "uuid" }) });
+var sellerProductType = t.Union([
+  t.Literal("Leafy Greens"),
+  t.Literal("Root Vegetables"),
+  t.Literal("Bulb Vegetables"),
+  t.Literal("Stem Vegetables"),
+  t.Literal("Flower Vegetables"),
+  t.Literal("Fruit Vegetables"),
+  t.Literal("Pod Vegetables"),
+  t.Literal("Tuber Vegetables"),
+  t.Literal("Seed Vegetables")
+]);
+var sellerProductScalingType = t.Union([
+  t.Literal("sack"),
+  t.Literal("kilo"),
+  t.Literal("pile")
+]);
+var sellerProductUpdate = t.Object({
+  catalogId: t.Optional(t.Nullable(t.String({ format: "uuid" }))),
+  productName: t.Optional(t.String({ minLength: 2, maxLength: 80 })),
+  productType: t.Optional(sellerProductType),
+  imagUrl: t.Optional(t.String({ format: "uri" })),
+  productPrice: t.Optional(t.Number({ minimum: 1, maximum: 99999999.99 })),
+  priceReductionAmount: t.Optional(t.Number({ minimum: 0, maximum: 99999999.99 })),
+  minimumPrice: t.Optional(t.Nullable(t.Number({ minimum: 1, maximum: 99999999.99 }))),
+  isMarketable: t.Optional(t.Boolean()),
+  lowStockThreshold: t.Optional(t.Nullable(t.Number({ minimum: 0, maximum: 99999999.99 }))),
+  ...sellerProductAbout
+}, { minProperties: 1, additionalProperties: false });
+var sellerProductRestock = t.Object({ quantity: t.Number({ minimum: 0.01, maximum: 99999999 }) });
+var sellerProductListQuery = t.Object({
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100, default: 20 })),
+  cursor: t.Optional(t.String({ format: "uuid" }))
+});
+
+// src/modules/seller/model/seller.product.media.ts
+var sellerProductMediaUploadModel = t.Object({
+  file: t.File({ maxSize: MAX_LISTING_VIDEO_BYTES })
+});
+var sellerProductMediaParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+var sellerProductMediaItemParams = t.Object({
+  id: t.String({ format: "uuid" }),
+  mediaId: t.String({ format: "uuid" })
+});
+var sellerProductMediaReorderModel = t.Object({
+  mediaIds: t.Array(t.String({ format: "uuid" }), { minItems: 1, maxItems: MAX_LISTING_MEDIA })
+});
+var stagedListingMediaItem = t.Object({
+  objectKey: t.String({ minLength: 10, maxLength: 500 }),
+  mediaType: t.Union([t.Literal("image"), t.Literal("video")]),
+  contentType: t.String({ minLength: 3, maxLength: 120 }),
+  sizeBytes: t.Integer({ minimum: 1, maximum: MAX_LISTING_VIDEO_BYTES })
+});
+
+// src/modules/seller/model/seller.product.create.ts
+var sellerProductCreate = t.Object({
+  catalogId: t.Optional(t.Nullable(t.String({
+    format: "uuid",
+    error: "Choose a vegetable from the catalog"
+  }))),
+  productName: t.Optional(t.String({ minLength: 2, maxLength: 80 })),
+  productType: t.Optional(sellerProductType),
+  imagUrl: t.Optional(t.Nullable(t.String({
+    format: "uri",
+    error: "A valid image URL is required"
+  }))),
+  media: t.Optional(t.Array(stagedListingMediaItem, { maxItems: MAX_LISTING_MEDIA })),
+  productPrice: t.Numeric({
+    minimum: 1,
+    maximum: 99999999.99,
+    error: "price must be between 1 and 99999999.99"
+  }),
+  priceReductionAmount: t.Optional(t.Number({ minimum: 0, maximum: 99999999.99 })),
+  minimumPrice: t.Optional(t.Nullable(t.Number({ minimum: 1, maximum: 99999999.99 }))),
+  productQty: t.Numeric({
+    minimum: 0.01,
+    maximum: 99999999,
+    error: "quantity must be between 0.01 and 99999999"
+  }),
+  scalingType: sellerProductScalingType,
+  isMarketable: t.Boolean(),
+  lowStockThreshold: t.Optional(t.Nullable(t.Number({ minimum: 0, maximum: 99999999.99 }))),
+  ...sellerProductAbout
+});
+
+// src/utils/order-amount/index.ts
+function centsFromDecimal(value) {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value);
+  if (!match)
+    throw new Error("Invalid monetary amount");
+  return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+}
+function decimalFromCents(cents) {
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
+}
+function quantityToHundredths(quantity) {
+  if (!Number.isFinite(quantity) || quantity < 0.01 || quantity > 99999999) {
+    return null;
+  }
+  const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(String(quantity));
+  if (!match)
+    return null;
+  return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+}
+function priceToCents(price) {
+  if (!Number.isFinite(price) || price < 1 || price > 99999999.99)
+    return null;
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(price));
+  if (!match)
+    return null;
+  return BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+}
+function multiplyPrice(price, quantity) {
+  const hundredths = quantityToHundredths(quantity);
+  if (hundredths === null)
+    throw new Error("Invalid quantity");
+  return decimalFromCents((centsFromDecimal(price) * hundredths + 50n) / 100n);
+}
+function sumAmounts(amounts) {
+  return decimalFromCents(amounts.reduce((total, amount) => total + centsFromDecimal(amount), 0n));
+}
+
+// src/utils/seller-profile-completion/index.ts
+function isSellerProfileComplete(profile) {
+  return !!profile?.isCurrent && !!profile.shopName.trim() && !!profile.detailAddress.trim() && (profile.phoneNumber?.trim().length ?? 0) >= 7 && profile.latitude !== null && Number.isFinite(profile.latitude) && profile.latitude >= -90 && profile.latitude <= 90 && profile.longitude !== null && Number.isFinite(profile.longitude) && profile.longitude >= -180 && profile.longitude <= 180;
+}
+
+// src/utils/seller-access/index.ts
+async function requireVerifiedSeller(tx, sellerId, requireProfile = true, allowTrustAccess = false) {
+  const [account] = await tx.select({
+    isActive: user.isActive,
+    roles: user.role,
+    emailVerified: user.emailVerified
+  }).from(user).where(eq(user.id, sellerId)).limit(1);
+  if (!account?.isActive)
+    throw new OrderError(403, "Account is inactive");
+  if (!account.emailVerified) {
+    throw new OrderError(403, "Email OTP verification is required");
+  }
+  if (requireProfile) {
+    if (!account.roles?.includes("seller"))
+      throw new OrderError(403, "Seller role required");
+    const [profile] = await tx.select().from(sellers_profile).where(and(eq(sellers_profile.userId, sellerId), eq(sellers_profile.isCurrent, true))).limit(1);
+    if (!isSellerProfileComplete(profile))
+      throw new OrderError(403, "Complete seller profile required");
+  }
+}
+async function requireSellerMayList(tx, sellerId) {
+  await requireVerifiedSeller(tx, sellerId);
+  await requireNoActiveTrustRestriction(tx, sellerId);
+}
+async function requireSellerScanAccess(tx, sellerId, orderId) {
+  const [account] = await tx.select({ isActive: user.isActive, roles: user.role }).from(user).where(eq(user.id, sellerId)).limit(1);
+  if (!account?.isActive || !account.roles?.includes("seller")) {
+    throw new OrderError(403, "Seller account is inactive");
+  }
+  try {
+    await requireVerifiedSeller(tx, sellerId);
+    return;
+  } catch (error) {
+    if (!(error instanceof OrderError) || error.statusCode !== 403)
+      throw error;
+  }
+  const [grace] = await tx.select({ graceUntil: seller_scan_grace.graceUntil }).from(seller_scan_grace).where(and(eq(seller_scan_grace.orderId, orderId), eq(seller_scan_grace.sellerId, sellerId))).limit(1);
+  if (!grace || grace.graceUntil <= new Date) {
+    throw new OrderError(403, "Email verification and a complete seller profile are required");
+  }
+}
+async function sellerReadableOrderIds(tx, sellerId) {
+  const [account] = await tx.select({ isActive: user.isActive, roles: user.role }).from(user).where(eq(user.id, sellerId)).limit(1);
+  if (!account?.isActive || !account.roles?.includes("seller"))
+    throw new OrderError(403, "Seller account is inactive");
+  try {
+    await requireVerifiedSeller(tx, sellerId);
+    return null;
+  } catch (error) {
+    if (!(error instanceof OrderError) || error.statusCode !== 403)
+      throw error;
+  }
+  const rows = await tx.select({ orderId: seller_scan_grace.orderId }).from(seller_scan_grace).where(and(eq(seller_scan_grace.sellerId, sellerId), gt(seller_scan_grace.graceUntil, new Date)));
+  return rows.map((row) => row.orderId);
+}
+
+// src/utils/product-threshold/index.ts
+function validateLowStockThreshold(value) {
+  if (value == null)
+    return;
+  const scaled = value * 100;
+  if (!Number.isFinite(value) || value < 0 || value > 99999999.99 || Math.abs(scaled - Math.round(scaled)) > 0.00001) {
+    throw new OrderError(400, "Low-stock threshold must be nonnegative with at most two decimal places");
+  }
 }
 
 // src/utils/vegetable-identity/index.ts
@@ -136750,6 +137442,19 @@ async function sendSellerListingNotices(limit = 25) {
     return 0;
   });
   return { processedEvents, noticesCreated, pushJobsCreated, emailsSent };
+}
+
+// src/utils/product-about/index.ts
+function cleanAboutText(value) {
+  const text = value?.replace(/\s+/g, " ").trim();
+  return text ? text : null;
+}
+function aboutFieldsToSave(body) {
+  return {
+    ...body.description !== undefined ? { description: cleanAboutText(body.description) } : {},
+    ...body.storageTip !== undefined ? { storageTip: cleanAboutText(body.storageTip) } : {},
+    ...body.bestFor !== undefined ? { bestFor: cleanAboutText(body.bestFor) } : {}
+  };
 }
 
 // src/utils/seller-notifications/messages.ts
@@ -137166,7 +137871,24 @@ async function alertSellerOfTrustNotice(tx, notice) {
 // src/modules/seller/services/seller.product.create.ts
 async function createSellerProduct(userId, body) {
   validateLowStockThreshold(body.lowStockThreshold);
-  validateProductImageReference(body.imagUrl, userId);
+  const mediaItems = body.media ?? [];
+  if (mediaItems.length > MAX_LISTING_MEDIA) {
+    throw new OrderError(422, `You can attach at most ${MAX_LISTING_MEDIA} listing photos and videos combined.`);
+  }
+  if (!body.imagUrl && mediaItems.length === 0) {
+    throw new OrderError(400, "Add at least one photo or video for your listing.");
+  }
+  if (body.imagUrl) {
+    validateProductImageReference(body.imagUrl, userId);
+  }
+  const keyPrefix = `listing-media/${userId}/`;
+  const seenKeys = new Set;
+  for (const item of mediaItems) {
+    if (!item.objectKey.startsWith(keyPrefix) || item.objectKey.includes("..") || seenKeys.has(item.objectKey)) {
+      throw new OrderError(400, "Choose listing media uploaded by your seller account.");
+    }
+    seenKeys.add(item.objectKey);
+  }
   if (quantityToHundredths(body.productQty) === null) {
     throw new OrderError(400, "Product quantity must have at most two decimal places");
   }
@@ -137177,21 +137899,37 @@ async function createSellerProduct(userId, body) {
   const result = await db2.transaction(async (tx) => {
     await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${userId}), 3)`);
     await requireSellerMayList(tx, userId);
-    const [catalog] = await tx.select({
-      id: vegetable_catalog.id,
-      filipinoName: vegetable_catalog.filipinoName,
-      category: vegetable_catalog.category
-    }).from(vegetable_catalog).where(and(eq(vegetable_catalog.id, body.catalogId), eq(vegetable_catalog.isActive, true), eq(vegetable_catalog.reviewStatus, "approved"))).limit(1);
-    if (!catalog)
-      throw new OrderError(400, "Choose an active vegetable from the catalog");
-    const productName = catalog.filipinoName.trim();
+    let vegetableCatalogId = null;
+    let productName;
+    let productType;
+    if (body.catalogId) {
+      const [catalog] = await tx.select({
+        id: vegetable_catalog.id,
+        filipinoName: vegetable_catalog.filipinoName,
+        category: vegetable_catalog.category
+      }).from(vegetable_catalog).where(and(eq(vegetable_catalog.id, body.catalogId), eq(vegetable_catalog.isActive, true), eq(vegetable_catalog.reviewStatus, "approved"))).limit(1);
+      if (!catalog)
+        throw new OrderError(400, "Choose an active vegetable from the catalog");
+      vegetableCatalogId = catalog.id;
+      productName = catalog.filipinoName.trim();
+      productType = catalog.category;
+    } else {
+      const customName = body.productName?.replace(/\s+/g, " ").trim() ?? "";
+      if (customName.length < 2 || !body.productType) {
+        throw new OrderError(400, "Enter a vegetable name and category, or choose one from the catalog");
+      }
+      productName = customName;
+      productType = body.productType;
+    }
     const now = new Date;
-    const { catalogId: _catalogId, ...productFields } = body;
+    const { catalogId: _catalogId, media: _media, productName: _name, productType: _type, ...productFields } = body;
     const [created] = await tx.insert(sellers_product).values({
       ...productFields,
-      vegetableCatalogId: catalog.id,
+      ...aboutFieldsToSave(body),
+      imagUrl: body.imagUrl ?? null,
+      vegetableCatalogId,
       productName,
-      productType: catalog.category,
+      productType,
       productPrice: body.productPrice.toString(),
       basePrice: body.productPrice.toString(),
       priceReductionAmount: (body.priceReductionAmount ?? 0).toString(),
@@ -137207,9 +137945,20 @@ async function createSellerProduct(userId, body) {
     }).returning();
     if (!created)
       throw new Error("Failed to post product");
+    if (mediaItems.length > 0) {
+      await tx.insert(listing_media).values(mediaItems.map((item, index) => ({
+        productId: created.id,
+        sellerId: userId,
+        mediaType: item.mediaType,
+        objectKey: item.objectKey,
+        contentType: item.contentType,
+        sizeBytes: item.sizeBytes,
+        sortOrder: index
+      })));
+    }
     await tx.insert(listing_cycles).values({
       productId: created.id,
-      vegetableCatalogId: catalog.id,
+      vegetableCatalogId,
       scalingType: body.scalingType,
       vegetableKey: normalizeVegetableName(productName),
       startedAt: now,
@@ -137266,6 +138015,50 @@ var sellerProfileModel = t.Object({
   pickupInstructions: t.Optional(t.Nullable(t.String({ maxLength: 500 })))
 }, { additionalProperties: false });
 
+// src/utils/davao-location/index.ts
+var DAVAO_CITY_BOUNDS = {
+  minLat: 6.92,
+  maxLat: 7.58,
+  minLng: 125.2,
+  maxLng: 125.68
+};
+var DAVAO_CITY_POLYGON = [
+  [6.925, 125.43],
+  [7.015, 125.51],
+  [7.045, 125.58],
+  [7.068, 125.625],
+  [7.095, 125.645],
+  [7.145, 125.665],
+  [7.285, 125.672],
+  [7.42, 125.62],
+  [7.57, 125.55],
+  [7.56, 125.24],
+  [7.35, 125.205],
+  [7.12, 125.27],
+  [6.98, 125.33]
+];
+function isInsideDavaoCity(latitude, longitude) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+    return false;
+  if (latitude < DAVAO_CITY_BOUNDS.minLat || latitude > DAVAO_CITY_BOUNDS.maxLat || longitude < DAVAO_CITY_BOUNDS.minLng || longitude > DAVAO_CITY_BOUNDS.maxLng) {
+    return false;
+  }
+  let inside = false;
+  for (let i = 0, j = DAVAO_CITY_POLYGON.length - 1;i < DAVAO_CITY_POLYGON.length; j = i++) {
+    const [yi, xi] = DAVAO_CITY_POLYGON[i];
+    const [yj, xj] = DAVAO_CITY_POLYGON[j];
+    const intersects = yi > latitude !== yj > latitude && longitude < (xj - xi) * (latitude - yi) / (yj - yi) + xi;
+    if (intersects)
+      inside = !inside;
+  }
+  return inside;
+}
+function assertInsideDavaoCity(latitude, longitude) {
+  if (!isInsideDavaoCity(latitude, longitude)) {
+    throw new OrderError(422, "Stall location must be inside Davao City.");
+  }
+}
+
 // src/modules/seller/services/seller.profile.create.ts
 async function createSellerProfile(userId, body) {
   const shopName = body.shopName.trim();
@@ -137274,6 +138067,7 @@ async function createSellerProfile(userId, body) {
   if (!shopName || !detailAddress || !phoneNumber) {
     throw new OrderError(400, "Shop name, address, and phone number are required");
   }
+  assertInsideDavaoCity(body.latitude, body.longitude);
   const profile = await db2.transaction(async (tx) => {
     await requireVerifiedSeller(tx, userId, false);
     await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${userId}), 3)`);
@@ -179119,12 +179913,13 @@ async function readOrderDetailExtras(row, side) {
 
 // src/utils/order-read/index.ts
 async function orderView(row, items, side) {
+  const mediaByProduct = await readListingMediaMap(items.map(({ item }) => item.productId));
   const displayItems = await Promise.all(items.map(async ({ item, imageUrl, productType, sellerId }) => ({
     id: item.id,
     productId: item.productId,
     productName: item.productName,
     productType,
-    imageUrl: await getProductImageDisplayUrl(imageUrl, sellerId),
+    imageUrl: await resolvePrimaryListingImage(mediaByProduct.get(item.productId) ?? [], imageUrl, sellerId),
     scalingType: item.scalingType,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
@@ -179649,18 +180444,16 @@ var sellerProfileReadRoute = new Elysia().use(sessionAuth).get("/profile", async
 var sellerProfileUpdateModel = t.Partial(sellerProfileModel, { minProperties: 1, additionalProperties: false });
 
 // src/modules/seller/services/seller.profile.update.ts
-function updateSellerProfile(sellerId, body) {
+async function updateSellerProfile(sellerId, body) {
   if (Object.keys(body).length === 0)
     throw new OrderError(400, "At least one profile field is required");
   const shopName = body.shopName?.trim();
   const detailAddress = body.detailAddress?.trim();
   const phoneNumber = body.phoneNumber?.trim();
-  const pickupInstructions = body.pickupInstructions?.trim();
+  const pickupInstructions = body.pickupInstructions === null ? null : body.pickupInstructions?.trim();
   if (shopName === "" || detailAddress === "" || phoneNumber === "") {
     throw new OrderError(400, "Profile text fields cannot be blank");
   }
-  if (pickupInstructions === "")
-    throw new OrderError(400, "Pickup instructions cannot be blank");
   if (body.latitude !== undefined && (!Number.isFinite(body.latitude) || body.latitude < -90 || body.latitude > 90)) {
     throw new OrderError(400, "Latitude must be between -90 and 90");
   }
@@ -179670,13 +180463,24 @@ function updateSellerProfile(sellerId, body) {
   return db2.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId, false);
     await requireActiveUser(tx, sellerId, "seller");
+    if (body.latitude !== undefined || body.longitude !== undefined) {
+      const [current] = await tx.select({ latitude: sellers_profile.latitude, longitude: sellers_profile.longitude }).from(sellers_profile).where(and(eq(sellers_profile.userId, sellerId), eq(sellers_profile.isCurrent, true))).limit(1);
+      if (!current)
+        throw new OrderError(404, "Seller profile not found");
+      const nextLat = body.latitude ?? current.latitude;
+      const nextLng = body.longitude ?? current.longitude;
+      if (nextLat === null || nextLng === null) {
+        throw new OrderError(422, "Stall location must be inside Davao City.");
+      }
+      assertInsideDavaoCity(nextLat, nextLng);
+    }
     const [profile] = await tx.update(sellers_profile).set({
       ...shopName !== undefined ? { shopName } : {},
       ...detailAddress !== undefined ? { detailAddress } : {},
       ...body.latitude !== undefined ? { latitude: body.latitude } : {},
       ...body.longitude !== undefined ? { longitude: body.longitude } : {},
       ...phoneNumber !== undefined ? { phoneNumber } : {},
-      ...pickupInstructions !== undefined ? { pickupInstructions: pickupInstructions || null } : {},
+      ...body.pickupInstructions !== undefined ? { pickupInstructions: pickupInstructions || null } : {},
       updatedAt: new Date
     }).where(and(eq(sellers_profile.userId, sellerId), eq(sellers_profile.isCurrent, true))).returning();
     if (!profile)
@@ -179735,29 +180539,243 @@ var sellerProfileDeleteRoute = new Elysia().use(sessionAuth).delete("/profile", 
 // src/modules/seller/model/seller.profile.avatar.ts
 var sellerProfileAvatarModel = t.Object({
   file: t.File({
-    type: ["image/jpeg", "image/png", "image/webp"],
-    maxSize: 5 * 1024 * 1024
+    maxSize: 15 * 1024 * 1024
   })
 });
 
+// src/utils/media-safety/index.ts
+var BLOCKED_EXTENSIONS = new Set([
+  "svg",
+  "svgz",
+  "html",
+  "htm",
+  "xhtml",
+  "xml",
+  "xsl",
+  "xslt",
+  "js",
+  "mjs",
+  "cjs",
+  "ts",
+  "jsx",
+  "tsx",
+  "php",
+  "py",
+  "rb",
+  "pl",
+  "sh",
+  "bash",
+  "zsh",
+  "ps1",
+  "bat",
+  "cmd",
+  "vbs",
+  "wsf",
+  "exe",
+  "dll",
+  "com",
+  "msi",
+  "msp",
+  "apk",
+  "aab",
+  "ipa",
+  "jar",
+  "war",
+  "zip",
+  "rar",
+  "7z",
+  "tar",
+  "gz",
+  "bz2",
+  "xz",
+  "pdf",
+  "swf"
+]);
+var BLOCKED_MIME_PREFIXES = [
+  "text/",
+  "application/javascript",
+  "application/ecmascript",
+  "application/x-javascript",
+  "application/xml",
+  "application/xhtml+xml",
+  "application/x-msdownload",
+  "application/x-dosexec",
+  "application/x-executable",
+  "application/x-sh",
+  "application/x-shellscript",
+  "application/x-csh",
+  "application/x-python",
+  "application/x-php",
+  "application/pdf",
+  "application/zip",
+  "application/x-zip-compressed",
+  "application/vnd.android.package-archive",
+  "application/java-archive"
+];
+var SAFE_IMAGE_EXT_MIME = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  jpe: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  heic: "image/heic",
+  heif: "image/heif",
+  avif: "image/avif"
+};
+var SAFE_VIDEO_EXT_MIME = {
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  mov: "video/quicktime",
+  webm: "video/webm"
+};
+var UNSUPPORTED_VIDEO_EXTS = new Set(["3gp", "3g2", "mkv", "avi", "mpeg", "mpg", "ogv", "flv", "wmv"]);
+var HEIC_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"]);
+var AVIF_BRANDS = new Set(["avif", "avis"]);
+var MP4_BRANDS = new Set(["isom", "iso2", "iso5", "iso6", "mp41", "mp42", "avc1", "dash", "f4v ", "mmp4", "msnv"]);
+function normalizeMime(raw) {
+  return (raw || "").split(";")[0]?.trim().toLowerCase() ?? "";
+}
+function getExtension(fileName) {
+  const clean = (fileName || "").split("?")[0]?.trim().toLowerCase() ?? "";
+  const dot = clean.lastIndexOf(".");
+  return dot >= 0 && dot < clean.length - 1 ? clean.slice(dot + 1) : "";
+}
+function isDangerousMagic(buf) {
+  if (buf.length >= 2 && buf[0] === 77 && buf[1] === 90)
+    return true;
+  if (buf.length >= 4 && buf[0] === 127 && buf[1] === 69 && buf[2] === 76 && buf[3] === 70)
+    return true;
+  if (buf.length >= 2 && buf[0] === 35 && buf[1] === 33)
+    return true;
+  if (buf.length >= 4 && buf[0] === 80 && buf[1] === 75 && (buf[2] === 3 || buf[2] === 5 || buf[2] === 7))
+    return true;
+  if (buf.length >= 4 && buf.subarray(0, 4).toString("ascii") === "%PDF")
+    return true;
+  const head = buf.subarray(0, 512).toString("utf8").replace(/^\uFEFF/, "").trimStart().toLowerCase();
+  return head.startsWith("<svg") || head.startsWith("<html") || head.startsWith("<!doctype") || head.startsWith("<?xml") || head.startsWith("<script") || head.includes("<script") || head.includes("<svg");
+}
+function detectByMagic(buf) {
+  if (buf.length < 4)
+    return null;
+  if (buf[0] === 255 && buf[1] === 216 && buf[2] === 255) {
+    return { mediaType: "image", contentType: "image/jpeg", ext: "jpg" };
+  }
+  if (buf.length >= 8 && buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71) {
+    return { mediaType: "image", contentType: "image/png", ext: "png" };
+  }
+  if (buf[0] === 71 && buf[1] === 73 && buf[2] === 70 && buf[3] === 56) {
+    return { mediaType: "image", contentType: "image/gif", ext: "gif" };
+  }
+  if (buf[0] === 66 && buf[1] === 77) {
+    return { mediaType: "image", contentType: "image/bmp", ext: "bmp" };
+  }
+  if (buf[0] === 73 && buf[1] === 73 && buf[2] === 42 && buf[3] === 0 || buf[0] === 77 && buf[1] === 77 && buf[2] === 0 && buf[3] === 42) {
+    return { mediaType: "image", contentType: "image/tiff", ext: "tiff" };
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF") {
+    const fourcc = buf.subarray(8, 12).toString("ascii");
+    if (fourcc === "WEBP")
+      return { mediaType: "image", contentType: "image/webp", ext: "webp" };
+    if (fourcc === "AVI ")
+      throw new OrderError(422, "Unsupported video format. Upload an MP4, MOV, or WebM video.");
+  }
+  if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brand = buf.subarray(8, 12).toString("ascii");
+    if (HEIC_BRANDS.has(brand))
+      return { mediaType: "image", contentType: "image/heic", ext: "heic" };
+    if (AVIF_BRANDS.has(brand))
+      return { mediaType: "image", contentType: "image/avif", ext: "avif" };
+    if (brand === "qt  ")
+      return { mediaType: "video", contentType: "video/quicktime", ext: "mov" };
+    if (brand === "M4V ")
+      return { mediaType: "video", contentType: "video/x-m4v", ext: "m4v" };
+    if (brand.startsWith("3gp") || brand.startsWith("3g2")) {
+      throw new OrderError(422, "Unsupported video format (3GP). Upload an MP4, MOV, or WebM video.");
+    }
+    if (MP4_BRANDS.has(brand))
+      return { mediaType: "video", contentType: "video/mp4", ext: "mp4" };
+    return { mediaType: "video", contentType: "video/mp4", ext: "mp4" };
+  }
+  if (buf[0] === 26 && buf[1] === 69 && buf[2] === 223 && buf[3] === 163) {
+    const headerSlice = buf.subarray(0, Math.min(buf.length, 64)).toString("latin1").toLowerCase();
+    if (headerSlice.includes("webm"))
+      return { mediaType: "video", contentType: "video/webm", ext: "webm" };
+    throw new OrderError(422, "Unsupported video format (MKV). Upload an MP4, MOV, or WebM video.");
+  }
+  if (buf.subarray(0, 4).toString("ascii") === "OggS" || buf[0] === 0 && buf[1] === 0 && buf[2] === 1 && (buf[3] === 186 || buf[3] === 179) || buf.subarray(0, 3).toString("ascii") === "FLV" || buf.length >= 8 && buf[0] === 48 && buf[1] === 38 && buf[2] === 178 && buf[3] === 117) {
+    throw new OrderError(422, "Unsupported video format. Upload an MP4, MOV, or WebM video.");
+  }
+  return null;
+}
+function inspectSafeMedia(params) {
+  const allowed = params.allowedKinds ?? ["image", "video"];
+  const mime = normalizeMime(params.mimeType);
+  const ext = getExtension(params.fileName);
+  if (ext && BLOCKED_EXTENSIONS.has(ext)) {
+    throw new OrderError(422, "This file type is blocked for security reasons. Upload a photo or video.");
+  }
+  if (mime === "image/svg+xml" || BLOCKED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix))) {
+    throw new OrderError(422, "This file type is blocked for security reasons. Upload a photo or video.");
+  }
+  if (isDangerousMagic(params.buffer)) {
+    throw new OrderError(422, "This file appears unsafe and was rejected. Upload a standard photo or video.");
+  }
+  if (ext && UNSUPPORTED_VIDEO_EXTS.has(ext)) {
+    throw new OrderError(422, "Unsupported video format. Upload an MP4, MOV, or WebM video.");
+  }
+  let detected = detectByMagic(params.buffer);
+  if (!detected) {
+    if (ext && SAFE_IMAGE_EXT_MIME[ext]) {
+      detected = { mediaType: "image", contentType: SAFE_IMAGE_EXT_MIME[ext], ext };
+    } else if (ext && SAFE_VIDEO_EXT_MIME[ext]) {
+      detected = { mediaType: "video", contentType: SAFE_VIDEO_EXT_MIME[ext], ext };
+    } else if (mime.startsWith("image/") && mime !== "image/svg+xml") {
+      const inferredExt = mime.slice("image/".length).replace(/[^a-z0-9]/g, "") || "jpg";
+      detected = { mediaType: "image", contentType: mime, ext: inferredExt };
+    } else if (Object.values(SAFE_VIDEO_EXT_MIME).includes(mime)) {
+      const inferredExt = mime === "video/quicktime" ? "mov" : mime === "video/x-m4v" ? "m4v" : mime.slice("video/".length);
+      detected = { mediaType: "video", contentType: mime, ext: inferredExt };
+    } else if (mime.startsWith("video/")) {
+      throw new OrderError(422, "Unsupported video format. Upload an MP4, MOV, or WebM video.");
+    }
+  }
+  if (!detected) {
+    throw new OrderError(422, "Could not recognize this file as a safe photo or video.");
+  }
+  if (!allowed.includes(detected.mediaType)) {
+    throw new OrderError(422, `Only ${allowed.join(" or ")} files are allowed here.`);
+  }
+  return detected;
+}
+
 // src/modules/seller/services/seller.profile.avatar.ts
 async function updateSellerAvatar(userId, file) {
-  if (!file) {
+  if (!file || file.size <= 0) {
     throw new OrderError(400, "No image file provided");
   }
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const key = `avatars/${userId}/${Date.now()}.${ext}`;
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const detected = inspectSafeMedia({
+    buffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image"]
+  });
+  const key = `avatars/${userId}/${Date.now()}.${detected.ext}`;
   try {
     const imageUrl = await uploadToS3({
       buffer,
       key,
-      contentType: file.type || "image/jpeg"
+      contentType: detected.contentType
     });
     await db2.update(user).set({ image: imageUrl }).where(eq(user.id, userId));
     return { success: true, imageUrl };
   } catch (err) {
+    if (err instanceof OrderError)
+      throw err;
     console.error("[S3 Avatar Upload Error]:", err);
     throw new Error(err?.message || "Failed to upload profile picture to AWS S3");
   }
@@ -179775,9 +180793,369 @@ var sellerProfileAvatarRoute = new Elysia().use(sessionAuth).post("/profile/avat
     return status(500, { message: error?.message || "Failed to upload avatar" });
   }
 }, {
-  role: ["seller"],
+  role: ["seller", "buyer"],
   body: sellerProfileAvatarModel
 });
+
+// src/modules/seller/model/seller.media.ts
+var MAX_SELLER_MEDIA = 9;
+var MAX_SELLER_IMAGE_BYTES = 15 * 1024 * 1024;
+var MAX_SELLER_VIDEO_BYTES = 50 * 1024 * 1024;
+var sellerMediaUploadModel = t.Object({
+  file: t.File({
+    maxSize: MAX_SELLER_VIDEO_BYTES
+  })
+});
+var sellerMediaIdParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+
+// src/modules/seller/services/seller.media.list.ts
+async function listSellerMedia(sellerId) {
+  const rows = await db2.select().from(seller_media).where(eq(seller_media.sellerId, sellerId)).orderBy(asc(seller_media.sortOrder), asc(seller_media.createdAt));
+  const items = await Promise.all(rows.map(async (row) => ({
+    id: row.id,
+    mediaType: row.mediaType,
+    contentType: row.contentType,
+    sizeBytes: row.sizeBytes,
+    sortOrder: row.sortOrder,
+    displayUrl: await createPrivateDownloadUrl(row.objectKey, 3600).catch(() => null),
+    createdAt: row.createdAt
+  })));
+  return {
+    items,
+    count: items.length,
+    maxCount: MAX_SELLER_MEDIA
+  };
+}
+
+// src/utils/s3/private-upload.ts
+async function uploadPrivateObject(params) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  if (!bucket)
+    throw new Error("AWS_S3_BUCKET_NAME is required");
+  await getS3Client().send(new PutObjectCommand({
+    Bucket: bucket,
+    Key: params.key,
+    Body: params.buffer,
+    ContentType: params.contentType,
+    CacheControl: "private, no-store"
+  }));
+  return params.key;
+}
+
+// src/utils/s3/delete-object.ts
+async function deleteFromS3(key) {
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  if (!bucket || !key)
+    return;
+  await getS3Client().send(new DeleteObjectCommand({
+    Bucket: bucket,
+    Key: key
+  }));
+}
+
+// src/utils/video-transcode/index.ts
+import { mkdtemp, readFile, rm, writeFile as writeFile2 } from "fs/promises";
+import { tmpdir } from "os";
+import { join as join3 } from "path";
+var WEBM_VIDEO = new Set(["vp8", "vp9", "av1"]);
+var WEBM_AUDIO = new Set(["opus", "vorbis"]);
+var MP4_AUDIO = new Set(["aac", "mp3"]);
+async function runTool(cmd) {
+  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
+  const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
+  return { exitCode, stdout };
+}
+function isBrowserSafeMp4Video(probe) {
+  const video = probe.streams?.find((s) => s.codec_type === "video");
+  return Boolean(video && video.codec_name === "h264" && video.pix_fmt === "yuv420p");
+}
+function isAlreadyBrowserPlayable(probe, ext) {
+  const video = probe.streams?.find((s) => s.codec_type === "video");
+  if (!video)
+    return null;
+  const audio = probe.streams?.find((s) => s.codec_type === "audio");
+  if (ext === "webm") {
+    const okAudio = !audio || WEBM_AUDIO.has(audio.codec_name ?? "");
+    return WEBM_VIDEO.has(video.codec_name ?? "") && okAudio ? { mediaType: "video", contentType: "video/webm", ext: "webm" } : null;
+  }
+  if (ext === "mp4" && isBrowserSafeMp4Video(probe) && (!audio || MP4_AUDIO.has(audio.codec_name ?? ""))) {
+    return { mediaType: "video", contentType: "video/mp4", ext: "mp4" };
+  }
+  return null;
+}
+async function detectH264EncoderArgs(ffmpegBin) {
+  const { stdout } = await runTool([ffmpegBin, "-encoders"]);
+  if (stdout.includes("libx264")) {
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-profile:v", "baseline", "-level", "4.0"];
+  }
+  if (stdout.includes("libopenh264")) {
+    return ["-c:v", "libopenh264", "-b:v", "1500k", "-maxrate", "2500k", "-bufsize", "3000k"];
+  }
+  return null;
+}
+function hasValidMp4Boxes(buf) {
+  if (buf.length < 24)
+    return false;
+  let offset = 0;
+  let hasFtyp = false;
+  let hasMoov = false;
+  while (offset < buf.length) {
+    if (offset + 8 > buf.length)
+      return false;
+    const size32 = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString("ascii");
+    let boxSize = size32;
+    if (size32 === 0) {
+      boxSize = buf.length - offset;
+    } else if (size32 === 1) {
+      if (offset + 16 > buf.length)
+        return false;
+      const size64 = Number(buf.readBigUInt64BE(offset + 8));
+      if (!Number.isSafeInteger(size64) || size64 < 16)
+        return false;
+      boxSize = size64;
+    } else if (size32 < 8) {
+      return false;
+    }
+    if (offset + boxSize > buf.length)
+      return false;
+    if (type === "ftyp")
+      hasFtyp = true;
+    if (type === "moov")
+      hasMoov = true;
+    offset += boxSize;
+  }
+  return hasFtyp && hasMoov;
+}
+function hasValidWebmHeader(buf) {
+  if (buf.length < 32)
+    return false;
+  if (buf[0] !== 26 || buf[1] !== 69 || buf[2] !== 223 || buf[3] !== 163)
+    return false;
+  const head = buf.subarray(0, Math.min(buf.length, 64)).toString("latin1").toLowerCase();
+  return head.includes("webm") && buf.includes(Buffer.from([24, 83, 128, 103]));
+}
+async function normalizeUploadedVideo(buffer, detected) {
+  if (detected.mediaType !== "video")
+    return { buffer, detected };
+  const ffprobeBin = Bun.which("ffprobe");
+  const ffmpegBin = Bun.which("ffmpeg");
+  if (!ffprobeBin || !ffmpegBin) {
+    if (detected.ext === "mp4" && hasValidMp4Boxes(buffer))
+      return { buffer, detected };
+    if (detected.ext === "webm" && hasValidWebmHeader(buffer))
+      return { buffer, detected };
+    throw new OrderError(422, "Unsupported or corrupted video file. Upload a valid MP4 or WebM video.");
+  }
+  let dir = "";
+  try {
+    dir = await mkdtemp(join3(tmpdir(), "agrivive-vid-"));
+    const inputPath = join3(dir, `input.${detected.ext || "mp4"}`);
+    const outputPath = join3(dir, "output.mp4");
+    await writeFile2(inputPath, buffer);
+    const probed = await runTool([ffprobeBin, "-v", "quiet", "-print_format", "json", "-show_streams", inputPath]);
+    if (probed.exitCode !== 0) {
+      throw new OrderError(422, "Unsupported or corrupted video file. Upload a valid MP4, MOV, or WebM video.");
+    }
+    const parsed = JSON.parse(probed.stdout);
+    if (!parsed.streams?.some((s) => s.codec_type === "video")) {
+      throw new OrderError(422, "This file has no playable video track. Upload an MP4, MOV, or WebM video.");
+    }
+    const nativePlayable = isAlreadyBrowserPlayable(parsed, detected.ext);
+    if (nativePlayable)
+      return { buffer, detected: nativePlayable };
+    if ((detected.ext === "mov" || detected.ext === "m4v") && isBrowserSafeMp4Video(parsed)) {
+      const remuxed = await runTool([
+        ffmpegBin,
+        "-y",
+        "-i",
+        inputPath,
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        outputPath
+      ]);
+      if (remuxed.exitCode === 0) {
+        const out = await readFile(outputPath);
+        if (out.length > 0)
+          return { buffer: out, detected: { mediaType: "video", contentType: "video/mp4", ext: "mp4" } };
+      }
+    }
+    const encoderArgs = await detectH264EncoderArgs(ffmpegBin);
+    if (!encoderArgs) {
+      throw new OrderError(422, "Unsupported video format or codec. Upload a standard H.264 MP4 or WebM video.");
+    }
+    const transcoded = await runTool([
+      ffmpegBin,
+      "-y",
+      "-i",
+      inputPath,
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a?",
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      ...encoderArgs,
+      "-pix_fmt",
+      "yuv420p",
+      "-movflags",
+      "+faststart",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      outputPath
+    ]);
+    if (transcoded.exitCode !== 0) {
+      throw new OrderError(422, "Unsupported video codec. Upload a standard MP4 (H.264) or WebM video.");
+    }
+    const outBuffer = await readFile(outputPath);
+    if (!outBuffer.length)
+      throw new OrderError(422, "Unsupported video format. Upload an MP4 (H.264) or WebM video.");
+    return { buffer: outBuffer, detected: { mediaType: "video", contentType: "video/mp4", ext: "mp4" } };
+  } catch (error) {
+    if (error instanceof OrderError)
+      throw error;
+    throw new OrderError(422, "Unsupported or corrupted video format. Upload an MP4, MOV, or WebM video.");
+  } finally {
+    if (dir)
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+// src/modules/seller/services/seller.media.upload.ts
+async function uploadSellerMedia(sellerId, file) {
+  if (!file || file.size <= 0) {
+    throw new OrderError(400, "A non-empty photo or video file is required.");
+  }
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  const rawDetected = inspectSafeMedia({
+    buffer: rawBuffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image", "video"]
+  });
+  if (rawDetected.mediaType === "image" && file.size > MAX_SELLER_IMAGE_BYTES) {
+    throw new OrderError(422, "Photos must be 15 MB or smaller.");
+  }
+  if (rawDetected.mediaType === "video" && file.size > MAX_SELLER_VIDEO_BYTES) {
+    throw new OrderError(422, "Videos must be 50 MB or smaller.");
+  }
+  const { buffer, detected } = await normalizeUploadedVideo(rawBuffer, rawDetected);
+  const [preCount] = await db2.select({ total: count() }).from(seller_media).where(eq(seller_media.sellerId, sellerId));
+  if (Number(preCount?.total ?? 0) >= MAX_SELLER_MEDIA) {
+    throw new OrderError(422, `You can upload at most ${MAX_SELLER_MEDIA} stall photos and videos combined.`);
+  }
+  const key = `seller-media/${sellerId}/${crypto.randomUUID()}.${detected.ext}`;
+  await uploadPrivateObject({
+    buffer,
+    key,
+    contentType: detected.contentType
+  });
+  try {
+    const result = await db2.transaction(async (tx) => {
+      await requireVerifiedSeller(tx, sellerId, false);
+      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${sellerId}), 4)`);
+      const [current] = await tx.select({ total: count() }).from(seller_media).where(eq(seller_media.sellerId, sellerId));
+      const existingCount = Number(current?.total ?? 0);
+      if (existingCount >= MAX_SELLER_MEDIA) {
+        throw new OrderError(422, `You can upload at most ${MAX_SELLER_MEDIA} stall photos and videos combined.`);
+      }
+      const [created] = await tx.insert(seller_media).values({
+        sellerId,
+        mediaType: detected.mediaType,
+        objectKey: key,
+        contentType: detected.contentType,
+        sizeBytes: buffer.length,
+        sortOrder: existingCount
+      }).returning();
+      if (!created)
+        throw new Error("Failed to save stall media");
+      return { created, totalCount: existingCount + 1 };
+    });
+    const displayUrl = await createPrivateDownloadUrl(result.created.objectKey, 3600).catch(() => null);
+    return {
+      item: {
+        id: result.created.id,
+        mediaType: result.created.mediaType,
+        contentType: result.created.contentType,
+        sizeBytes: result.created.sizeBytes,
+        sortOrder: result.created.sortOrder,
+        displayUrl,
+        createdAt: result.created.createdAt
+      },
+      count: result.totalCount,
+      maxCount: MAX_SELLER_MEDIA
+    };
+  } catch (error) {
+    await deleteFromS3(key).catch(() => {});
+    throw error;
+  }
+}
+
+// src/modules/seller/services/seller.media.delete.ts
+async function deleteSellerMedia(sellerId, mediaId) {
+  const result = await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId, false);
+    const [deleted] = await tx.delete(seller_media).where(and(eq(seller_media.id, mediaId), eq(seller_media.sellerId, sellerId))).returning({ id: seller_media.id, objectKey: seller_media.objectKey });
+    if (!deleted) {
+      throw new OrderError(404, "Stall media item not found.");
+    }
+    const [remaining] = await tx.select({ total: count() }).from(seller_media).where(eq(seller_media.sellerId, sellerId));
+    return {
+      deletedId: deleted.id,
+      objectKey: deleted.objectKey,
+      count: Number(remaining?.total ?? 0)
+    };
+  });
+  await deleteFromS3(result.objectKey).catch((err) => {
+    console.warn("Failed to remove stall media object from S3", err);
+  });
+  return {
+    deletedId: result.deletedId,
+    count: result.count,
+    maxCount: MAX_SELLER_MEDIA
+  };
+}
+
+// src/modules/seller/index/seller.media.ts
+function mediaFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var sellerMediaRoute = new Elysia().use(sessionAuth).get("/media", async ({ session, status }) => {
+  try {
+    return await listSellerMedia(session.userId);
+  } catch (error) {
+    return mediaFailure(error, status, "Failed to load stall media");
+  }
+}, { role: ["seller", "buyer"] }).post("/media", async ({ session, body, status }) => {
+  try {
+    return status(201, await uploadSellerMedia(session.userId, body.file));
+  } catch (error) {
+    return mediaFailure(error, status, "Failed to upload stall media");
+  }
+}, { role: ["seller", "buyer"], body: sellerMediaUploadModel }).delete("/media/:id", async ({ session, params, status }) => {
+  try {
+    return await deleteSellerMedia(session.userId, params.id);
+  } catch (error) {
+    return mediaFailure(error, status, "Failed to delete stall media");
+  }
+}, { role: ["seller", "buyer"], params: sellerMediaIdParams });
 
 // src/modules/seller/services/seller.product.price-reduction.ts
 async function readSellerProductPriceDrop(tx, productId) {
@@ -179907,12 +181285,21 @@ async function listSellerProducts(sellerId, limit = 20, cursor) {
       lowStock: sql3`count(*) filter (where is_active = true and product_qty <= coalesce(low_stock_threshold, 0))::int`,
       outOfStock: sql3`count(*) filter (where is_active = true and product_qty <= 0)::int`
     }).from(sellers_product).where(eq(sellers_product.userId, sellerId));
-    const boostChips = await readProductBoostChips(tx, updatedProducts.flatMap((product) => product ? [product.id] : []));
-    const items = await Promise.all(updatedProducts.filter((product) => product !== null).map(async (product) => ({
-      ...product,
-      displayImageUrl: await getProductImageDisplayUrl(product.imagUrl, sellerId),
-      boost: boostChips.get(product.id) ?? null
-    })));
+    const validProducts = updatedProducts.filter((product) => product !== null);
+    const productIds = validProducts.map((product) => product.id);
+    const [boostChips, mediaByProduct] = await Promise.all([
+      readProductBoostChips(tx, productIds),
+      readListingMediaMap(productIds)
+    ]);
+    const items = await Promise.all(validProducts.map(async (product) => {
+      const media = mediaByProduct.get(product.id) ?? [];
+      return {
+        ...product,
+        displayImageUrl: await resolvePrimaryListingImage(media, product.imagUrl, sellerId),
+        media,
+        boost: boostChips.get(product.id) ?? null
+      };
+    }));
     return {
       items,
       nextCursor: hasMore && page.length > 0 ? page[page.length - 1].id : null,
@@ -179949,8 +181336,8 @@ async function updateSellerProduct(sellerId, productId, body) {
     if (pricingChanged)
       validatePriceReductionConfig(basePrice, reductionAmount, minimumPrice);
     const initializingLegacy = current.isActive && !current.originalQty && Number(current.productQty) > 0;
-    let catalog = null;
-    if (body.catalogId !== undefined) {
+    let identityPatch = {};
+    if (body.catalogId) {
       const [selectedCatalog] = await tx.select({
         id: vegetable_catalog.id,
         filipinoName: vegetable_catalog.filipinoName,
@@ -179958,16 +181345,24 @@ async function updateSellerProduct(sellerId, productId, body) {
       }).from(vegetable_catalog).where(and(eq(vegetable_catalog.id, body.catalogId), eq(vegetable_catalog.isActive, true), eq(vegetable_catalog.reviewStatus, "approved"))).limit(1);
       if (!selectedCatalog)
         throw new OrderError(400, "Choose an active vegetable from the catalog");
-      catalog = selectedCatalog;
+      identityPatch = {
+        vegetableCatalogId: selectedCatalog.id,
+        productName: selectedCatalog.filipinoName.trim(),
+        productType: selectedCatalog.category
+      };
+    } else if (body.catalogId === null || body.productName !== undefined || body.productType !== undefined) {
+      const customName = body.productName !== undefined ? body.productName.replace(/\s+/g, " ").trim() : current.productName;
+      if (customName.length < 2)
+        throw new OrderError(400, "Enter a vegetable name with at least 2 characters");
+      identityPatch = {
+        ...body.catalogId === null ? { vegetableCatalogId: null } : {},
+        ...body.productName !== undefined ? { productName: customName } : {},
+        ...body.productType !== undefined ? { productType: body.productType } : {}
+      };
     }
-    const name = catalog?.filipinoName.trim();
     const now = new Date;
     const [updatedProduct] = await tx.update(sellers_product).set({
-      ...catalog ? {
-        vegetableCatalogId: catalog.id,
-        productName: name,
-        productType: catalog.category
-      } : {},
+      ...identityPatch,
       ...body.imagUrl !== undefined ? { imagUrl: body.imagUrl } : {},
       ...pricingChanged ? {
         productPrice: basePrice.toString(),
@@ -179978,6 +181373,7 @@ async function updateSellerProduct(sellerId, productId, body) {
         priceReductionPeriodsApplied: 0
       } : {},
       ...body.lowStockThreshold !== undefined ? { lowStockThreshold: body.lowStockThreshold?.toString() ?? null } : {},
+      ...aboutFieldsToSave(body),
       ...body.isMarketable !== undefined ? { isMarketable: body.isMarketable } : {},
       ...initializingLegacy ? {
         originalQty: current.productQty,
@@ -180209,7 +181605,13 @@ async function getSellerProduct(sellerId, productId) {
       throw new OrderError(404, "Product not found");
     return product;
   });
-  return { ...product, displayImageUrl: await getProductImageDisplayUrl(product.imagUrl, sellerId) };
+  const mediaMap = await readListingMediaMap([product.id]);
+  const media = mediaMap.get(product.id) ?? [];
+  return {
+    ...product,
+    displayImageUrl: await resolvePrimaryListingImage(media, product.imagUrl, sellerId),
+    media
+  };
 }
 
 // src/modules/seller/index/seller.product.get.ts
@@ -180905,29 +182307,6 @@ var sellerInquiryRoute = new Elysia().use(sessionAuth).get("/inquiries", async (
   }
 }, { role: ["seller"], params: sellerInquiryParams, body: sellerInquiryReplyBody });
 
-// src/utils/s3/private-upload.ts
-async function uploadPrivateObject(params) {
-  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
-  if (!bucket)
-    throw new Error("AWS_S3_BUCKET_NAME is required");
-  await getS3Client().send(new PutObjectCommand({
-    Bucket: bucket,
-    Key: params.key,
-    Body: params.buffer,
-    ContentType: params.contentType,
-    CacheControl: "private, no-store"
-  }));
-  return params.key;
-}
-
-// src/utils/s3/private-download.ts
-async function createPrivateDownloadUrl(key, expiresIn = 300) {
-  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
-  if (!bucket)
-    throw new Error("AWS_S3_BUCKET_NAME is required");
-  return getSignedUrl(getS3Client(), new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn });
-}
-
 // src/utils/review-photo/index.ts
 var maxBytes = 5 * 1024 * 1024;
 var extensions2 = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
@@ -181047,6 +182426,23 @@ function respondSellerReviewById(sellerId, reviewId, response) {
   });
 }
 
+// src/modules/seller/services/seller.product.review.respond.ts
+function respondSellerProductReview(sellerId, reviewId, response) {
+  return db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+    const [review] = await tx.update(product_reviews).set({ sellerResponse: response.trim() }).where(and(eq(product_reviews.id, reviewId), eq(product_reviews.sellerId, sellerId), isNull2(product_reviews.sellerResponse))).returning();
+    if (!review)
+      throw new OrderError(404, "Unanswered product review not found");
+    await queueBuyerReplyNotice(tx, {
+      noticeKey: `review-reply:product:${review.id}`,
+      buyerId: review.buyerId,
+      orderId: review.orderId,
+      kind: "seller_review_reply"
+    });
+    return review;
+  });
+}
+
 // src/modules/seller/services/seller.reviews.list.ts
 async function readSellerReviewsList(sellerId, options = {}) {
   await db2.transaction((tx) => requireVerifiedSeller(tx, sellerId));
@@ -181148,6 +182544,15 @@ var sellerReviewRoute = new Elysia().use(sessionAuth).get("/reviews", async ({ s
       return status(error.statusCode, { message: error.message });
     console.error(error);
     return status(500, { message: "Failed to respond to review" });
+  }
+}, { role: ["seller"], params: sellerReviewParams, body: sellerReviewResponseBody }).post("/product-reviews/:id/reply", async ({ session, params, body, status }) => {
+  try {
+    return await respondSellerProductReview(session.userId, params.id, body.response);
+  } catch (error) {
+    if (error instanceof OrderError)
+      return status(error.statusCode, { message: error.message });
+    console.error(error);
+    return status(500, { message: "Failed to respond to product review" });
   }
 }, { role: ["seller"], params: sellerReviewParams, body: sellerReviewResponseBody }).get("/orders/:id/review", async ({ session, params, status }) => {
   try {
@@ -181510,6 +182915,24 @@ var sellerTrustRoute = new Elysia().use(sessionAuth).get("/trust", async ({ sess
 }, { role: ["seller"], params: sellerTrustEventParams, body: sellerCorrectionBody });
 
 // src/utils/s3-avatar/index.ts
+function getManagedAvatarKey(imageUrl) {
+  if (!imageUrl)
+    return null;
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  const region = process.env.AWS_REGION || "ap-southeast-1";
+  if (!bucket)
+    return null;
+  try {
+    const url = new URL(imageUrl);
+    if (url.origin !== `https://${bucket}.s3.${region}.amazonaws.com`)
+      return null;
+    if (url.username || url.password || !url.pathname.startsWith("/avatars/"))
+      return null;
+    return decodeURIComponent(url.pathname.slice(1));
+  } catch {
+    return null;
+  }
+}
 async function getAvatarDisplayUrl(imageUrl) {
   if (!imageUrl)
     return null;
@@ -181525,15 +182948,43 @@ async function getAvatarDisplayUrl(imageUrl) {
   if (!bucket || url.origin !== bucketOrigin) {
     return url.protocol === "https:" || url.protocol === "http:" ? imageUrl : null;
   }
-  if (url.username || url.password || !url.pathname.startsWith("/avatars/"))
+  const objectKey = getManagedAvatarKey(imageUrl);
+  if (!objectKey)
     return null;
-  let objectKey;
-  try {
-    objectKey = decodeURIComponent(url.pathname.slice(1));
-  } catch {
-    return null;
-  }
   return getSignedUrl(getS3Client(), new GetObjectCommand({ Bucket: bucket, Key: objectKey }), { expiresIn: 3600 });
+}
+async function uploadUserAvatar(userId, file) {
+  if (!file)
+    throw new OrderError(400, "No image file provided");
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const detected = inspectSafeMedia({
+    buffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image"]
+  });
+  const ext = detected.ext === "png" || detected.ext === "webp" ? detected.ext : "jpg";
+  const key = `avatars/${userId}/${Date.now()}.${ext}`;
+  const [existing] = await db2.select({ image: user.image }).from(user).where(eq(user.id, userId)).limit(1);
+  const imageUrl = await uploadToS3({ buffer, key, contentType: detected.contentType });
+  await db2.update(user).set({ image: imageUrl }).where(eq(user.id, userId));
+  const oldKey = getManagedAvatarKey(existing?.image ?? null);
+  if (oldKey && oldKey !== key) {
+    await deleteFromS3(oldKey).catch(() => {});
+  }
+  return {
+    success: true,
+    imageUrl: await getAvatarDisplayUrl(imageUrl) || imageUrl
+  };
+}
+async function removeUserAvatar(userId) {
+  const [existing] = await db2.select({ image: user.image }).from(user).where(eq(user.id, userId)).limit(1);
+  await db2.update(user).set({ image: null }).where(eq(user.id, userId));
+  const oldKey = getManagedAvatarKey(existing?.image ?? null);
+  if (oldKey) {
+    await deleteFromS3(oldKey).catch(() => {});
+  }
+  return { success: true, imageUrl: null };
 }
 
 // src/modules/seller/services/seller.setup.ts
@@ -181631,6 +183082,225 @@ var sellerProductImageRoute = new Elysia().use(sessionAuth).post("/product-image
   role: ["seller"],
   body: sellerProductImageModel
 });
+
+// src/modules/seller/services/seller.product.media.stage.ts
+async function stageSellerProductMedia(sellerId, file) {
+  if (!file || file.size <= 0) {
+    throw new OrderError(400, "A non-empty photo or video file is required.");
+  }
+  await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+  });
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  const rawDetected = inspectSafeMedia({
+    buffer: rawBuffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image", "video"]
+  });
+  if (rawDetected.mediaType === "image" && file.size > MAX_LISTING_IMAGE_BYTES) {
+    throw new OrderError(422, "Photos must be 15 MB or smaller.");
+  }
+  if (rawDetected.mediaType === "video" && file.size > MAX_LISTING_VIDEO_BYTES) {
+    throw new OrderError(422, "Videos must be 50 MB or smaller.");
+  }
+  const { buffer, detected } = await normalizeUploadedVideo(rawBuffer, rawDetected);
+  const objectKey = `listing-media/${sellerId}/${crypto.randomUUID()}.${detected.ext}`;
+  await uploadPrivateObject({
+    buffer,
+    key: objectKey,
+    contentType: detected.contentType
+  });
+  const displayUrl = await createPrivateDownloadUrl(objectKey, 3600).catch(() => null);
+  return {
+    objectKey,
+    mediaType: detected.mediaType,
+    contentType: detected.contentType,
+    sizeBytes: buffer.length,
+    displayUrl
+  };
+}
+
+// src/modules/seller/services/seller.product.media.list.ts
+async function listSellerProductMedia(sellerId, productId) {
+  await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+  });
+  const [product] = await db2.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, productId), eq(sellers_product.userId, sellerId))).limit(1);
+  if (!product)
+    throw new OrderError(404, "Product not found");
+  const rows = await db2.select().from(listing_media).where(eq(listing_media.productId, productId)).orderBy(asc(listing_media.sortOrder), asc(listing_media.createdAt));
+  const items = await Promise.all(rows.map(async (row) => ({
+    id: row.id,
+    mediaType: row.mediaType,
+    contentType: row.contentType,
+    sizeBytes: row.sizeBytes,
+    sortOrder: row.sortOrder,
+    displayUrl: await createPrivateDownloadUrl(row.objectKey, 3600).catch(() => null),
+    createdAt: row.createdAt.toISOString()
+  })));
+  return {
+    items,
+    count: items.length,
+    maxCount: MAX_LISTING_MEDIA
+  };
+}
+
+// src/modules/seller/services/seller.product.media.upload.ts
+async function uploadSellerProductMedia(sellerId, productId, file) {
+  if (!file || file.size <= 0) {
+    throw new OrderError(400, "A non-empty photo or video file is required.");
+  }
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  const rawDetected = inspectSafeMedia({
+    buffer: rawBuffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image", "video"]
+  });
+  if (rawDetected.mediaType === "image" && file.size > MAX_LISTING_IMAGE_BYTES) {
+    throw new OrderError(422, "Photos must be 15 MB or smaller.");
+  }
+  if (rawDetected.mediaType === "video" && file.size > MAX_LISTING_VIDEO_BYTES) {
+    throw new OrderError(422, "Videos must be 50 MB or smaller.");
+  }
+  const { buffer, detected } = await normalizeUploadedVideo(rawBuffer, rawDetected);
+  const [owned] = await db2.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, productId), eq(sellers_product.userId, sellerId))).limit(1);
+  if (!owned)
+    throw new OrderError(404, "Product not found");
+  const [preCount] = await db2.select({ total: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+  if (Number(preCount?.total ?? 0) >= MAX_LISTING_MEDIA) {
+    throw new OrderError(422, `You can upload at most ${MAX_LISTING_MEDIA} listing photos and videos combined.`);
+  }
+  const key = `listing-media/${sellerId}/${crypto.randomUUID()}.${detected.ext}`;
+  await uploadPrivateObject({ buffer, key, contentType: detected.contentType });
+  try {
+    const result = await db2.transaction(async (tx) => {
+      await requireVerifiedSeller(tx, sellerId);
+      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${productId}), 5)`);
+      const [product] = await tx.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, productId), eq(sellers_product.userId, sellerId))).limit(1);
+      if (!product)
+        throw new OrderError(404, "Product not found");
+      const [current] = await tx.select({ total: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+      const existingCount = Number(current?.total ?? 0);
+      if (existingCount >= MAX_LISTING_MEDIA) {
+        throw new OrderError(422, `You can upload at most ${MAX_LISTING_MEDIA} listing photos and videos combined.`);
+      }
+      const [created] = await tx.insert(listing_media).values({
+        productId,
+        sellerId,
+        mediaType: detected.mediaType,
+        objectKey: key,
+        contentType: detected.contentType,
+        sizeBytes: buffer.length,
+        sortOrder: existingCount
+      }).returning();
+      if (!created)
+        throw new Error("Failed to save listing media");
+      return { created, totalCount: existingCount + 1 };
+    });
+    const displayUrl = await createPrivateDownloadUrl(result.created.objectKey, 3600).catch(() => null);
+    return {
+      item: {
+        id: result.created.id,
+        mediaType: result.created.mediaType,
+        contentType: result.created.contentType,
+        sizeBytes: result.created.sizeBytes,
+        sortOrder: result.created.sortOrder,
+        displayUrl,
+        createdAt: result.created.createdAt.toISOString()
+      },
+      count: result.totalCount,
+      maxCount: MAX_LISTING_MEDIA
+    };
+  } catch (error) {
+    await deleteFromS3(key).catch(() => {});
+    throw error;
+  }
+}
+
+// src/modules/seller/services/seller.product.media.reorder.ts
+async function reorderSellerProductMedia(sellerId, productId, mediaIds) {
+  return db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+    const [product] = await tx.select({ id: sellers_product.id }).from(sellers_product).where(and(eq(sellers_product.id, productId), eq(sellers_product.userId, sellerId))).limit(1);
+    if (!product)
+      throw new OrderError(404, "Product not found");
+    const rows = await tx.select({ id: listing_media.id }).from(listing_media).where(eq(listing_media.productId, productId));
+    const existingIds = new Set(rows.map((r) => r.id));
+    if (mediaIds.length !== existingIds.size || mediaIds.some((id) => !existingIds.has(id))) {
+      throw new OrderError(400, "Provide all current media IDs in the desired order.");
+    }
+    for (let i = 0;i < mediaIds.length; i++) {
+      await tx.update(listing_media).set({ sortOrder: i }).where(and(eq(listing_media.id, mediaIds[i]), eq(listing_media.productId, productId)));
+    }
+    return { ok: true };
+  });
+}
+
+// src/modules/seller/services/seller.product.media.delete.ts
+async function deleteSellerProductMedia(sellerId, productId, mediaId) {
+  const result = await db2.transaction(async (tx) => {
+    await requireVerifiedSeller(tx, sellerId);
+    const [deleted] = await tx.delete(listing_media).where(and(eq(listing_media.id, mediaId), eq(listing_media.productId, productId), eq(listing_media.sellerId, sellerId))).returning({ id: listing_media.id, objectKey: listing_media.objectKey });
+    if (!deleted) {
+      throw new OrderError(404, "Listing media item not found.");
+    }
+    const [remaining] = await tx.select({ total: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+    return {
+      deletedId: deleted.id,
+      objectKey: deleted.objectKey,
+      count: Number(remaining?.total ?? 0)
+    };
+  });
+  await deleteFromS3(result.objectKey).catch((err) => {
+    console.warn("Failed to remove listing media object from S3", err);
+  });
+  return {
+    deletedId: result.deletedId,
+    count: result.count,
+    maxCount: MAX_LISTING_MEDIA
+  };
+}
+
+// src/modules/seller/index/seller.product.media.ts
+function mediaFailure2(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var sellerProductMediaRoute = new Elysia().use(sessionAuth).post("/product-media", async ({ session, body, status }) => {
+  try {
+    return status(201, await stageSellerProductMedia(session.userId, body.file));
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to upload product media");
+  }
+}, { role: ["seller"], body: sellerProductMediaUploadModel }).get("/products/:id/media", async ({ session, params, status }) => {
+  try {
+    return await listSellerProductMedia(session.userId, params.id);
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to load listing media");
+  }
+}, { role: ["seller"], params: sellerProductMediaParams }).post("/products/:id/media", async ({ session, params, body, status }) => {
+  try {
+    return status(201, await uploadSellerProductMedia(session.userId, params.id, body.file));
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to upload listing media");
+  }
+}, { role: ["seller"], params: sellerProductMediaParams, body: sellerProductMediaUploadModel }).patch("/products/:id/media/reorder", async ({ session, params, body, status }) => {
+  try {
+    return await reorderSellerProductMedia(session.userId, params.id, body.mediaIds);
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to reorder listing media");
+  }
+}, { role: ["seller"], params: sellerProductMediaParams, body: sellerProductMediaReorderModel }).delete("/products/:id/media/:mediaId", async ({ session, params, status }) => {
+  try {
+    return await deleteSellerProductMedia(session.userId, params.id, params.mediaId);
+  } catch (error) {
+    return mediaFailure2(error, status, "Failed to delete listing media");
+  }
+}, { role: ["seller"], params: sellerProductMediaItemParams });
 
 // src/modules/seller/model/seller.stock-adjustment.list.ts
 var sellerStockAdjustmentListQuery = t.Object({
@@ -183758,7 +185428,7 @@ var sellerAutoPostRoute = new Elysia().use(sessionAuth).patch("/products/:id/aut
 }, { role: ["seller"], params: sellerProductId, body: sellerAutoPostBody });
 
 // src/modules/seller/index.ts
-var sellerRoute2 = new Elysia({ prefix: "/seller" }).use(sellerSetupRoute).use(sellerProfileCreateRoute).use(sellerProfileAvatarRoute).use(sellerProductCreateRoute).use(sellerVegetableCatalogRoute).use(sellerProductImageRoute).use(sellerStockAdjustmentListRoute).use(sellerWeightedVisiblityRoute).use(sellerOrdersRoute).use(sellerProfileReadRoute).use(sellerProfileUpdateRoute).use(sellerProfileDeleteRoute).use(sellerProductsRoute).use(sellerProductGetRoute).use(sellerProductArchiveRoute).use(sellerProductReactivateRoute).use(sellerProductAdjustStockRoute).use(sellerCancelOrderRoute).use(sellerInquiryRoute).use(sellerProductInquiryRoute).use(sellerProductShareRoute).use(sellerReviewRoute).use(sellerReportRoute).use(sellerTrustRoute).use(sellerNotificationsRoute).use(sellerNotificationSettingsRoute).use(sellerVisibilityBoostRoute).use(sellerPriceReductionRoute).use(sellerAutoPostRoute).use(sellerAnalyticsRoute).use(sellerAdvisoriesRoute);
+var sellerRoute2 = new Elysia({ prefix: "/seller" }).use(sellerSetupRoute).use(sellerProfileCreateRoute).use(sellerProfileAvatarRoute).use(sellerMediaRoute).use(sellerProductCreateRoute).use(sellerVegetableCatalogRoute).use(sellerProductImageRoute).use(sellerProductMediaRoute).use(sellerStockAdjustmentListRoute).use(sellerWeightedVisiblityRoute).use(sellerOrdersRoute).use(sellerProfileReadRoute).use(sellerProfileUpdateRoute).use(sellerProfileDeleteRoute).use(sellerProductsRoute).use(sellerProductGetRoute).use(sellerProductArchiveRoute).use(sellerProductReactivateRoute).use(sellerProductAdjustStockRoute).use(sellerCancelOrderRoute).use(sellerInquiryRoute).use(sellerProductInquiryRoute).use(sellerProductShareRoute).use(sellerReviewRoute).use(sellerReportRoute).use(sellerTrustRoute).use(sellerNotificationsRoute).use(sellerNotificationSettingsRoute).use(sellerVisibilityBoostRoute).use(sellerPriceReductionRoute).use(sellerAutoPostRoute).use(sellerAnalyticsRoute).use(sellerAdvisoriesRoute);
 
 // src/modules/buyer/model/buyer.order.create.ts
 var orderModel = t.Object({
@@ -184525,6 +186195,379 @@ var buyerReviewRoute = new Elysia().use(sessionAuth).get("/sellers/:id/rating", 
   }
 }, { role: ["buyer"], params: buyerReviewParams, body: buyerReviewPhotoBody });
 
+// src/modules/buyer/model/buyer.product.review.ts
+var MAX_PRODUCT_REVIEW_PHOTOS = 5;
+var MAX_PRODUCT_REVIEW_PHOTO_BYTES = 5 * 1024 * 1024;
+var stars2 = t.Integer({ minimum: 1, maximum: 5 });
+var buyerProductReviewParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+var buyerProductReviewIdParams = t.Object({
+  reviewId: t.String({ format: "uuid" })
+});
+var buyerProductReviewPhotoParams = t.Object({
+  reviewId: t.String({ format: "uuid" }),
+  photoId: t.String({ format: "uuid" })
+});
+var buyerSellerReviewBody = t.Object({
+  serviceRating: stars2,
+  review: t.Optional(t.String({ maxLength: 2000 }))
+});
+var buyerSellerReviewEditBody = t.Object({
+  serviceRating: t.Optional(stars2),
+  review: t.Optional(t.String({ maxLength: 2000 }))
+});
+var buyerProductReviewBody = t.Object({
+  orderId: t.Optional(t.String({ format: "uuid" })),
+  orderItemId: t.Optional(t.String({ format: "uuid" })),
+  rating: stars2,
+  review: t.Optional(t.String({ maxLength: 2000 }))
+});
+var buyerProductReviewEditBody = t.Object({
+  rating: t.Optional(stars2),
+  review: t.Optional(t.String({ maxLength: 2000 }))
+});
+var buyerProductReviewPhotoBody = t.Object({
+  file: t.File({ maxSize: MAX_PRODUCT_REVIEW_PHOTO_BYTES })
+});
+
+// src/modules/buyer/services/buyer.seller-review.create.ts
+async function createBuyerSellerReview(buyerId, orderId, body) {
+  const created = await db2.transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.buyersId, buyerId))).limit(1);
+    if (!order)
+      throw new OrderError(404, "Order not found");
+    if (order.status !== "completed")
+      throw new OrderError(409, "Only completed orders can be reviewed");
+    const [review] = await tx.insert(order_reviews).values({
+      orderId,
+      buyerId,
+      sellerId: order.sellersId,
+      rating: body.serviceRating,
+      productRating: null,
+      review: body.review?.trim() || null
+    }).onConflictDoNothing({ target: order_reviews.orderId }).returning();
+    if (!review)
+      throw new OrderError(409, "Seller review already submitted for this order");
+    const bombed = await ignoreReviewBomb(tx, review);
+    const [stored] = await tx.select().from(order_reviews).where(eq(order_reviews.id, review.id)).limit(1);
+    return {
+      review: stored ?? review,
+      bombed,
+      eventKey: stored?.ignoredAt ? null : await recordLowRatingIfCounted(tx, review)
+    };
+  });
+  if (created.eventKey) {
+    await evaluateTrustAction(created.review.sellerId, created.review.orderId, created.eventKey, "low_rating");
+  }
+  if (created.bombed) {
+    await recalculateTrustStanding(created.bombed, "Some ratings were ignored");
+  }
+  return shapeOrderReview(created.review, null);
+}
+
+// src/modules/buyer/services/buyer.seller-review.edit.ts
+async function editBuyerSellerReview(buyerId, orderId, body, now = new Date) {
+  if (body.serviceRating === undefined && body.review === undefined) {
+    throw new OrderError(400, "Change at least one thing");
+  }
+  const result = await db2.transaction(async (tx) => {
+    const [current] = await tx.select().from(order_reviews).where(and(eq(order_reviews.orderId, orderId), eq(order_reviews.buyerId, buyerId))).for("update").limit(1);
+    if (!current)
+      throw new OrderError(404, "Seller review not found");
+    if (!isReviewEditable(current.createdAt, now)) {
+      throw new OrderError(403, `Reviews can only be changed for ${reviewEditDays} days`);
+    }
+    const [updated] = await tx.update(order_reviews).set({
+      ...body.serviceRating !== undefined ? { rating: body.serviceRating } : {},
+      ...body.review !== undefined ? { review: body.review.trim() || null } : {},
+      updatedAt: now
+    }).where(eq(order_reviews.id, current.id)).returning();
+    let eventKey = null;
+    if (updated.rating <= 2 && !updated.ignoredAt) {
+      eventKey = await recordLowRatingIfCounted(tx, updated);
+    } else {
+      await tx.update(trust_events).set({ invalidatedAt: now }).where(eq(trust_events.eventKey, `low-rating:${orderId}`));
+    }
+    return { updated, eventKey };
+  });
+  if (result.eventKey) {
+    await evaluateTrustAction(result.updated.sellerId, result.updated.orderId, result.eventKey, "low_rating");
+  } else if (result.updated.rating > 2) {
+    await recalculateTrustStanding(result.updated.sellerId, "A rating was changed");
+  }
+  return shapeOrderReview(result.updated, await reviewPhotoUrl(result.updated.photoKey));
+}
+
+// src/utils/product-review-format/index.ts
+async function readProductReviewPhotosMap(reviewIds) {
+  const byReview = new Map;
+  if (!reviewIds.length)
+    return byReview;
+  const rows = await db2.select().from(product_review_media).where(inArray(product_review_media.reviewId, reviewIds)).orderBy(asc(product_review_media.sortOrder), asc(product_review_media.createdAt));
+  const urls = await Promise.all(rows.map((row) => createPrivateDownloadUrl(row.objectKey, 3600).catch(() => null)));
+  rows.forEach((row, index) => {
+    const url = urls[index];
+    if (!url)
+      return;
+    const list = byReview.get(row.reviewId) ?? [];
+    list.push({ id: row.id, url });
+    byReview.set(row.reviewId, list);
+  });
+  return byReview;
+}
+function shapeProductReview(row, photos) {
+  return {
+    id: row.id,
+    orderId: row.orderId,
+    orderItemId: row.orderItemId,
+    productId: row.productId,
+    rating: row.rating,
+    review: row.review,
+    photos,
+    photoUrls: photos.map((p) => p.url),
+    sellerResponse: row.sellerResponse,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+    editableUntil: reviewEditDeadline(row.createdAt).toISOString()
+  };
+}
+
+// src/modules/buyer/services/buyer.order.item-reviews.list.ts
+async function listBuyerOrderItemReviews(buyerId, orderId) {
+  const [order] = await db2.select({ id: orders.id }).from(orders).where(and(eq(orders.id, orderId), eq(orders.buyersId, buyerId))).limit(1);
+  if (!order)
+    throw new OrderError(404, "Order not found");
+  const rows = await db2.select().from(product_reviews).where(and(eq(product_reviews.orderId, orderId), eq(product_reviews.buyerId, buyerId))).orderBy(desc(product_reviews.createdAt));
+  const photosByReview = await readProductReviewPhotosMap(rows.map((r) => r.id));
+  return {
+    reviews: rows.map((row) => shapeProductReview(row, photosByReview.get(row.id) ?? []))
+  };
+}
+
+// src/modules/buyer/services/buyer.product.review.eligibility.ts
+async function readBuyerProductReviewEligibility(buyerId, productId) {
+  const eligibleRows = await db2.select({
+    orderItemId: ordered_items.id,
+    orderId: orders.id,
+    completedAt: orders.completedAt,
+    existingReviewId: product_reviews.id
+  }).from(ordered_items).innerJoin(orders, eq(orders.id, ordered_items.ordersId)).leftJoin(product_reviews, eq(product_reviews.orderItemId, ordered_items.id)).where(and(eq(orders.buyersId, buyerId), eq(orders.status, "completed"), eq(ordered_items.productId, productId), isNull2(product_reviews.id))).orderBy(desc(orders.completedAt), desc(orders.createdAt)).limit(1);
+  const existingRows = await db2.select().from(product_reviews).where(and(eq(product_reviews.buyerId, buyerId), eq(product_reviews.productId, productId))).orderBy(desc(product_reviews.createdAt)).limit(1);
+  const latestExisting = existingRows[0];
+  const photosMap = latestExisting ? await readProductReviewPhotosMap([latestExisting.id]) : new Map;
+  return {
+    canReview: eligibleRows.length > 0,
+    eligibleOrderItemId: eligibleRows[0]?.orderItemId ?? null,
+    eligibleOrderId: eligibleRows[0]?.orderId ?? null,
+    existingReview: latestExisting ? shapeProductReview(latestExisting, photosMap.get(latestExisting.id) ?? []) : null
+  };
+}
+
+// src/modules/buyer/services/buyer.product.review.create.ts
+async function createBuyerProductReview(buyerId, productId, body) {
+  const created = await db2.transaction(async (tx) => {
+    const conditions = [
+      eq(orders.buyersId, buyerId),
+      eq(ordered_items.productId, productId)
+    ];
+    if (body.orderItemId)
+      conditions.push(eq(ordered_items.id, body.orderItemId));
+    if (body.orderId)
+      conditions.push(eq(orders.id, body.orderId));
+    const candidates = await tx.select({
+      orderItemId: ordered_items.id,
+      orderId: orders.id,
+      sellerId: orders.sellersId,
+      orderStatus: orders.status,
+      existingReviewId: product_reviews.id
+    }).from(ordered_items).innerJoin(orders, eq(orders.id, ordered_items.ordersId)).leftJoin(product_reviews, eq(product_reviews.orderItemId, ordered_items.id)).where(and(...conditions)).orderBy(desc(orders.completedAt), desc(orders.createdAt));
+    if (!candidates.length) {
+      throw new OrderError(403, "Only buyers with a completed purchase of this produce can review it");
+    }
+    const completed = candidates.filter((c) => c.orderStatus === "completed");
+    if (!completed.length) {
+      throw new OrderError(409, "Only completed orders can be reviewed");
+    }
+    const unreviewed = completed.find((c) => !c.existingReviewId);
+    if (!unreviewed) {
+      throw new OrderError(409, "You already reviewed this purchased item");
+    }
+    const [inserted] = await tx.insert(product_reviews).values({
+      orderId: unreviewed.orderId,
+      orderItemId: unreviewed.orderItemId,
+      productId,
+      buyerId,
+      sellerId: unreviewed.sellerId,
+      rating: body.rating,
+      review: body.review?.trim() || null
+    }).onConflictDoNothing({ target: product_reviews.orderItemId }).returning();
+    if (!inserted) {
+      throw new OrderError(409, "You already reviewed this purchased item");
+    }
+    return inserted;
+  });
+  return shapeProductReview(created, []);
+}
+
+// src/modules/buyer/services/buyer.product.review.edit.ts
+async function editBuyerProductReview(buyerId, reviewId, body, now = new Date) {
+  if (body.rating === undefined && body.review === undefined) {
+    throw new OrderError(400, "Change at least one thing");
+  }
+  const updated = await db2.transaction(async (tx) => {
+    const [current] = await tx.select().from(product_reviews).where(and(eq(product_reviews.id, reviewId), eq(product_reviews.buyerId, buyerId))).for("update").limit(1);
+    if (!current)
+      throw new OrderError(404, "Product review not found");
+    if (!isReviewEditable(current.createdAt, now)) {
+      throw new OrderError(403, `Reviews can only be changed for ${reviewEditDays} days`);
+    }
+    const [saved] = await tx.update(product_reviews).set({
+      ...body.rating !== undefined ? { rating: body.rating } : {},
+      ...body.review !== undefined ? { review: body.review.trim() || null } : {},
+      updatedAt: now
+    }).where(eq(product_reviews.id, current.id)).returning();
+    if (!saved)
+      throw new Error("Failed to update product review");
+    return saved;
+  });
+  const photosMap = await readProductReviewPhotosMap([updated.id]);
+  return shapeProductReview(updated, photosMap.get(updated.id) ?? []);
+}
+
+// src/modules/buyer/services/buyer.product.review.photo.add.ts
+async function addBuyerProductReviewPhoto(buyerId, reviewId, file) {
+  if (!file || file.size <= 0) {
+    throw new OrderError(400, "Use a JPG, PNG, or WebP photo under 5 MB");
+  }
+  if (file.size > MAX_PRODUCT_REVIEW_PHOTO_BYTES) {
+    throw new OrderError(400, "Use a JPG, PNG, or WebP photo under 5 MB");
+  }
+  const [current] = await db2.select().from(product_reviews).where(and(eq(product_reviews.id, reviewId), eq(product_reviews.buyerId, buyerId))).limit(1);
+  if (!current)
+    throw new OrderError(404, "Product review not found");
+  if (!isReviewEditable(current.createdAt)) {
+    throw new OrderError(403, `Reviews can only be changed for ${reviewEditDays} days`);
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const detected = inspectSafeMedia({
+    buffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image"]
+  });
+  const [preCount] = await db2.select({ total: count() }).from(product_review_media).where(eq(product_review_media.reviewId, reviewId));
+  if (Number(preCount?.total ?? 0) >= MAX_PRODUCT_REVIEW_PHOTOS) {
+    throw new OrderError(422, `You can add at most ${MAX_PRODUCT_REVIEW_PHOTOS} photos to a review.`);
+  }
+  const key = `private-product-reviews/${reviewId}/${crypto.randomUUID()}.${detected.ext}`;
+  await uploadPrivateObject({ buffer, key, contentType: detected.contentType });
+  try {
+    const savedRow = await db2.transaction(async (tx) => {
+      await tx.execute(sql3`select pg_advisory_xact_lock(hashtext(${reviewId}), 6)`);
+      const [reviewRow] = await tx.select().from(product_reviews).where(and(eq(product_reviews.id, reviewId), eq(product_reviews.buyerId, buyerId))).limit(1);
+      if (!reviewRow)
+        throw new OrderError(404, "Product review not found");
+      const [existing] = await tx.select({ total: count() }).from(product_review_media).where(eq(product_review_media.reviewId, reviewId));
+      const existingCount = Number(existing?.total ?? 0);
+      if (existingCount >= MAX_PRODUCT_REVIEW_PHOTOS) {
+        throw new OrderError(422, `You can add at most ${MAX_PRODUCT_REVIEW_PHOTOS} photos to a review.`);
+      }
+      await tx.insert(product_review_media).values({
+        reviewId,
+        objectKey: key,
+        contentType: detected.contentType,
+        sizeBytes: file.size,
+        sortOrder: existingCount
+      });
+      const [updatedReview] = await tx.update(product_reviews).set({ updatedAt: new Date }).where(eq(product_reviews.id, reviewId)).returning();
+      return updatedReview ?? reviewRow;
+    });
+    const photosMap = await readProductReviewPhotosMap([savedRow.id]);
+    return shapeProductReview(savedRow, photosMap.get(savedRow.id) ?? []);
+  } catch (error) {
+    await deleteFromS3(key).catch(() => {});
+    throw error;
+  }
+}
+
+// src/modules/buyer/services/buyer.product.review.photo.delete.ts
+async function deleteBuyerProductReviewPhoto(buyerId, reviewId, photoId) {
+  const result = await db2.transaction(async (tx) => {
+    const [reviewRow] = await tx.select().from(product_reviews).where(and(eq(product_reviews.id, reviewId), eq(product_reviews.buyerId, buyerId))).limit(1);
+    if (!reviewRow)
+      throw new OrderError(404, "Product review not found");
+    if (!isReviewEditable(reviewRow.createdAt)) {
+      throw new OrderError(403, `Reviews can only be changed for ${reviewEditDays} days`);
+    }
+    const [deleted] = await tx.delete(product_review_media).where(and(eq(product_review_media.id, photoId), eq(product_review_media.reviewId, reviewId))).returning({ id: product_review_media.id, objectKey: product_review_media.objectKey });
+    if (!deleted)
+      throw new OrderError(404, "Review photo not found");
+    const [updatedReview] = await tx.update(product_reviews).set({ updatedAt: new Date }).where(eq(product_reviews.id, reviewId)).returning();
+    return { reviewRow: updatedReview ?? reviewRow, objectKey: deleted.objectKey };
+  });
+  await deleteFromS3(result.objectKey).catch(() => {});
+  const photosMap = await readProductReviewPhotosMap([result.reviewRow.id]);
+  return shapeProductReview(result.reviewRow, photosMap.get(result.reviewRow.id) ?? []);
+}
+
+// src/modules/buyer/index/buyer.product.review.ts
+function reviewFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var buyerProductReviewRoute = new Elysia().use(sessionAuth).post("/orders/:id/seller-review", async ({ session, params, body, status }) => {
+  try {
+    return status(201, await createBuyerSellerReview(session.userId, params.id, body));
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to submit seller review");
+  }
+}, { role: ["buyer"], params: buyerReviewParams, body: buyerSellerReviewBody }).patch("/orders/:id/seller-review", async ({ session, params, body, status }) => {
+  try {
+    return await editBuyerSellerReview(session.userId, params.id, body);
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to update seller review");
+  }
+}, { role: ["buyer"], params: buyerReviewParams, body: buyerSellerReviewEditBody }).get("/orders/:id/item-reviews", async ({ session, params, status }) => {
+  try {
+    return await listBuyerOrderItemReviews(session.userId, params.id);
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to load item reviews");
+  }
+}, { role: ["buyer"], params: buyerReviewParams }).get("/products/:id/review-eligibility", async ({ session, params, status }) => {
+  try {
+    return await readBuyerProductReviewEligibility(session.userId, params.id);
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to check review eligibility");
+  }
+}, { role: ["buyer"], params: buyerProductReviewParams }).post("/products/:id/reviews", async ({ session, params, body, status }) => {
+  try {
+    return status(201, await createBuyerProductReview(session.userId, params.id, body));
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to submit product review");
+  }
+}, { role: ["buyer"], params: buyerProductReviewParams, body: buyerProductReviewBody }).patch("/product-reviews/:reviewId", async ({ session, params, body, status }) => {
+  try {
+    return await editBuyerProductReview(session.userId, params.reviewId, body);
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to update product review");
+  }
+}, { role: ["buyer"], params: buyerProductReviewIdParams, body: buyerProductReviewEditBody }).post("/product-reviews/:reviewId/photos", async ({ session, params, body, status }) => {
+  try {
+    return await addBuyerProductReviewPhoto(session.userId, params.reviewId, body.file);
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to upload review photo");
+  }
+}, { role: ["buyer"], params: buyerProductReviewIdParams, body: buyerProductReviewPhotoBody }).delete("/product-reviews/:reviewId/photos/:photoId", async ({ session, params, status }) => {
+  try {
+    return await deleteBuyerProductReviewPhoto(session.userId, params.reviewId, params.photoId);
+  } catch (error) {
+    return reviewFailure(error, status, "Failed to remove review photo");
+  }
+}, { role: ["buyer"], params: buyerProductReviewPhotoParams });
+
 // src/modules/buyer/model/buyer.order.report.ts
 var buyerReportParams = t.Object({ id: t.String({ format: "uuid" }) });
 var buyerReportBody = t.Object({
@@ -184861,6 +186904,10 @@ async function createCartCheckout(buyerId, body, rawKey) {
       const summary = sellerItems.map((i) => `${i.quantity} ${i.scalingType} ${i.productName}`).join(", ");
       await enqueueOrderNotification(tx, sellerId, orderId, `RSV-${orderId.slice(0, 4).toUpperCase()} \xB7 ${summary}`);
     }
+    const [buyerCart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+    if (buyerCart) {
+      await tx.delete(cart_items).where(and(eq(cart_items.cartId, buyerCart.id), inArray(cart_items.productId, items.map((item) => item.productId))));
+    }
     return { checkoutId: checkout.id, orderIds, replayed: false };
   });
   const ordersForBuyer = await Promise.all(result.orderIds.map((orderId) => getBuyerOrder(orderId, buyerId)));
@@ -185035,23 +187082,11 @@ var buyerProfileAvatarModel = t.Object({
 
 // src/modules/buyer/services/buyer.profile.avatar.ts
 async function updateBuyerAvatar(userId, file) {
-  if (!file)
-    throw new OrderError(400, "No image file provided");
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const key = `avatars/${userId}/${Date.now()}.${ext}`;
   try {
-    const imageUrl = await uploadToS3({
-      buffer,
-      key,
-      contentType: file.type || "image/jpeg"
-    });
-    await db2.update(user).set({ image: imageUrl }).where(eq(user.id, userId));
-    return {
-      success: true,
-      imageUrl: await getAvatarDisplayUrl(imageUrl) || imageUrl
-    };
+    return await uploadUserAvatar(userId, file);
   } catch (error) {
+    if (error instanceof OrderError)
+      throw error;
     console.error("[S3 Buyer Avatar Upload Error]:", error);
     throw new Error(error?.message || "Failed to upload profile picture to AWS S3");
   }
@@ -185244,8 +187279,446 @@ var buyerSellerFollowRoute = new Elysia().use(sessionAuth).get("/follows", async
   }
 }, { role: ["buyer"], params: buyerSellerFollowParams });
 
+// src/modules/buyer/model/buyer.cart.ts
+var buyerCartItemParams = t.Object({
+  productId: t.String({ format: "uuid" })
+});
+var buyerCartAddBody = t.Object({
+  productId: t.String({ format: "uuid" }),
+  quantity: t.Number({ minimum: 0.01, maximum: 99999999 })
+});
+var buyerCartUpdateBody = t.Object({
+  quantity: t.Number({ minimum: 0, maximum: 99999999 })
+});
+var buyerCartSyncBody = t.Object({
+  items: t.Array(buyerCartAddBody, { maxItems: 100 })
+});
+
+// src/utils/product-rating/index.ts
+async function readProductRatings(productIds) {
+  const ratings = new Map;
+  if (!productIds.length)
+    return ratings;
+  const idList = sql3.join(productIds.map((id) => sql3`${id}::uuid`), sql3`, `);
+  const result = await db2.execute(sql3`
+    select product_id, count(*)::int as count, round(avg(rating)::numeric, 1)::text as average
+    from (
+      select product_id, id, rating
+      from product_reviews
+      where ignored_at is null and product_id in (${idList})
+      union all
+      select distinct ordered_items.product_id, order_reviews.id, order_reviews.product_rating as rating
+      from order_reviews
+      inner join ordered_items on ordered_items.orders_id = order_reviews.order_id
+      where order_reviews.product_rating is not null and order_reviews.ignored_at is null
+        and ordered_items.product_id in (${idList})
+        and not exists (
+          select 1 from product_reviews pr
+          where pr.order_id = order_reviews.order_id and pr.product_id = ordered_items.product_id
+        )
+    ) as combined_product_stars
+    group by product_id
+  `);
+  for (const row of result.rows) {
+    ratings.set(row.product_id, { average: row.average, count: Number(row.count) });
+  }
+  return ratings;
+}
+
+// src/modules/buyer/services/buyer.cart.read.ts
+async function readBuyerCart(buyerId) {
+  const [cart] = await db2.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+  if (!cart)
+    return { items: [] };
+  const rows = await db2.select({
+    cartItemId: cart_items.id,
+    quantity: cart_items.quantity,
+    id: sellers_product.id,
+    productName: sellers_product.productName,
+    imagUrl: sellers_product.imagUrl,
+    productPrice: sellers_product.productPrice,
+    basePrice: sellers_product.basePrice,
+    productQty: sellers_product.productQty,
+    scalingType: sellers_product.scalingType,
+    productType: sellers_product.productType,
+    isActive: sellers_product.isActive,
+    isMarketable: sellers_product.isMarketable,
+    sellerId: sellers_profile.userId,
+    sellerName: user.name,
+    shopName: sellers_profile.shopName,
+    detailAddress: sellers_profile.detailAddress,
+    pickupInstructions: sellers_profile.pickupInstructions,
+    latitude: sellers_profile.latitude,
+    longitude: sellers_profile.longitude
+  }).from(cart_items).innerJoin(sellers_product, eq(sellers_product.id, cart_items.productId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).innerJoin(user, eq(user.id, sellers_product.userId)).where(eq(cart_items.cartId, cart.id)).orderBy(asc(cart_items.createdAt));
+  const productIds = rows.map((r) => r.id);
+  const [ratingsByProduct, mediaByProduct] = await Promise.all([
+    readProductRatings(productIds),
+    readListingMediaMap(productIds)
+  ]);
+  const items = await Promise.all(rows.map(async (row) => {
+    const stock = Number(row.productQty ?? 0);
+    const isAvailable = row.isActive && row.isMarketable && stock > 0;
+    const rating = ratingsByProduct.get(row.id);
+    const imageUrl = await resolvePrimaryListingImage(mediaByProduct.get(row.id) ?? [], row.imagUrl, row.sellerId);
+    return {
+      id: row.id,
+      productName: row.productName,
+      imageUrl,
+      productPrice: row.productPrice ?? "0",
+      basePrice: row.basePrice,
+      productQty: row.productQty ?? "0",
+      scalingType: row.scalingType,
+      productType: row.productType,
+      availability: isAvailable ? "available" : "sold_out",
+      averageRating: rating?.average ?? null,
+      reviewCount: rating?.count ?? 0,
+      quantity: Number(row.quantity),
+      seller: {
+        id: row.sellerId,
+        name: row.sellerName,
+        shopName: row.shopName,
+        detailAddress: row.detailAddress,
+        pickupInstructions: row.pickupInstructions,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        distanceKm: null
+      }
+    };
+  }));
+  return { items };
+}
+
+// src/modules/buyer/services/buyer.cart.add.ts
+async function addBuyerCartItem(buyerId, productId, quantity) {
+  const added = quantityToHundredths(quantity);
+  if (!added || added <= 0n) {
+    throw new OrderError(400, "Enter a valid quantity with at most two decimal places.");
+  }
+  await blockSelfOrder(buyerId, [productId]);
+  await db2.transaction(async (tx) => {
+    const [product] = await tx.select({
+      id: sellers_product.id,
+      userId: sellers_product.userId,
+      isActive: sellers_product.isActive,
+      isMarketable: sellers_product.isMarketable,
+      productQty: sellers_product.productQty,
+      productPrice: sellers_product.productPrice
+    }).from(sellers_product).where(eq(sellers_product.id, productId)).limit(1);
+    if (!product || !product.isActive || !product.isMarketable || !product.productPrice) {
+      throw new OrderError(404, "Product is not available for cart");
+    }
+    const maxStock = Number(product.productQty ?? 0);
+    if (maxStock <= 0) {
+      throw new OrderError(409, "This product is currently sold out.");
+    }
+    let [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+    if (!cart) {
+      [cart] = await tx.insert(carts).values({ buyerId }).onConflictDoNothing().returning({ id: carts.id });
+      if (!cart) {
+        [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+      }
+    }
+    if (!cart)
+      throw new Error("Could not initialize cart");
+    const [existing] = await tx.select({ id: cart_items.id, quantity: cart_items.quantity }).from(cart_items).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, productId))).limit(1);
+    const nextQty = Math.min(maxStock, Number(existing?.quantity ?? 0) + quantity);
+    const formatted = nextQty.toFixed(2);
+    if (existing) {
+      await tx.update(cart_items).set({ quantity: formatted }).where(eq(cart_items.id, existing.id));
+    } else {
+      await tx.insert(cart_items).values({
+        cartId: cart.id,
+        productId,
+        sellerId: product.userId,
+        quantity: formatted
+      });
+    }
+  });
+  return readBuyerCart(buyerId);
+}
+
+// src/modules/buyer/services/buyer.cart.update.ts
+async function updateBuyerCartItem(buyerId, productId, quantity) {
+  if (quantity <= 0) {
+    const [cart] = await db2.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+    if (cart) {
+      await db2.delete(cart_items).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, productId)));
+    }
+    return readBuyerCart(buyerId);
+  }
+  if (quantityToHundredths(quantity) === null) {
+    throw new OrderError(400, "Enter a valid quantity with at most two decimal places.");
+  }
+  const [cart] = await db2.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+  if (!cart)
+    throw new OrderError(404, "Cart item not found");
+  const [product] = await db2.select({ productQty: sellers_product.productQty, isActive: sellers_product.isActive, isMarketable: sellers_product.isMarketable }).from(sellers_product).where(eq(sellers_product.id, productId)).limit(1);
+  if (!product || !product.isActive || !product.isMarketable) {
+    await db2.delete(cart_items).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, productId)));
+    return readBuyerCart(buyerId);
+  }
+  const maxStock = Number(product.productQty ?? 0);
+  if (maxStock <= 0) {
+    await db2.delete(cart_items).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, productId)));
+    return readBuyerCart(buyerId);
+  }
+  const capped = Math.min(maxStock, quantity).toFixed(2);
+  const [updated] = await db2.update(cart_items).set({ quantity: capped }).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, productId))).returning({ id: cart_items.id });
+  if (!updated)
+    throw new OrderError(404, "Cart item not found");
+  return readBuyerCart(buyerId);
+}
+
+// src/modules/buyer/services/buyer.cart.remove.ts
+async function removeBuyerCartItem(buyerId, productId) {
+  const [cart] = await db2.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+  if (cart) {
+    await db2.delete(cart_items).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, productId)));
+  }
+  return readBuyerCart(buyerId);
+}
+
+// src/modules/buyer/services/buyer.cart.clear.ts
+async function clearBuyerCart(buyerId) {
+  const [cart] = await db2.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+  if (cart) {
+    await db2.delete(cart_items).where(eq(cart_items.cartId, cart.id));
+  }
+  return { items: [] };
+}
+
+// src/modules/buyer/services/buyer.cart.sync.ts
+async function syncBuyerCart(buyerId, items) {
+  if (!items.length)
+    return readBuyerCart(buyerId);
+  const productIds = Array.from(new Set(items.map((item) => item.productId)));
+  await db2.transaction(async (tx) => {
+    let [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+    if (!cart) {
+      [cart] = await tx.insert(carts).values({ buyerId }).onConflictDoNothing().returning({ id: carts.id });
+      if (!cart) {
+        [cart] = await tx.select({ id: carts.id }).from(carts).where(eq(carts.buyerId, buyerId)).limit(1);
+      }
+    }
+    if (!cart)
+      return;
+    const products = await tx.select({
+      id: sellers_product.id,
+      userId: sellers_product.userId,
+      isActive: sellers_product.isActive,
+      isMarketable: sellers_product.isMarketable,
+      productQty: sellers_product.productQty,
+      productPrice: sellers_product.productPrice
+    }).from(sellers_product).where(inArray(sellers_product.id, productIds));
+    const productById = new Map(products.map((p) => [p.id, p]));
+    for (const item of items) {
+      if (!quantityToHundredths(item.quantity))
+        continue;
+      const product = productById.get(item.productId);
+      if (!product || product.userId === buyerId || !product.isActive || !product.isMarketable || !product.productPrice) {
+        continue;
+      }
+      const maxStock = Number(product.productQty ?? 0);
+      if (maxStock <= 0)
+        continue;
+      const [existing] = await tx.select({ id: cart_items.id, quantity: cart_items.quantity }).from(cart_items).where(and(eq(cart_items.cartId, cart.id), eq(cart_items.productId, item.productId))).limit(1);
+      const mergedQty = Math.min(maxStock, Math.max(Number(existing?.quantity ?? 0), item.quantity));
+      if (existing) {
+        await tx.update(cart_items).set({ quantity: mergedQty.toFixed(2) }).where(eq(cart_items.id, existing.id));
+      } else {
+        await tx.insert(cart_items).values({
+          cartId: cart.id,
+          productId: item.productId,
+          sellerId: product.userId,
+          quantity: mergedQty.toFixed(2)
+        });
+      }
+    }
+  });
+  return readBuyerCart(buyerId);
+}
+
+// src/modules/buyer/index/buyer.cart.ts
+function cartFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var buyerCartRoute = new Elysia().use(sessionAuth).get("/cart", async ({ session, status }) => {
+  try {
+    return await readBuyerCart(session.userId);
+  } catch (error) {
+    return cartFailure(error, status, "Failed to load cart");
+  }
+}, { role: ["buyer"] }).post("/cart/items", async ({ session, body, status }) => {
+  try {
+    return await addBuyerCartItem(session.userId, body.productId, body.quantity);
+  } catch (error) {
+    return cartFailure(error, status, "Failed to add item to cart");
+  }
+}, { role: ["buyer"], body: buyerCartAddBody }).patch("/cart/items/:productId", async ({ session, params, body, status }) => {
+  try {
+    return await updateBuyerCartItem(session.userId, params.productId, body.quantity);
+  } catch (error) {
+    return cartFailure(error, status, "Failed to update cart item");
+  }
+}, { role: ["buyer"], params: buyerCartItemParams, body: buyerCartUpdateBody }).delete("/cart/items/:productId", async ({ session, params, status }) => {
+  try {
+    return await removeBuyerCartItem(session.userId, params.productId);
+  } catch (error) {
+    return cartFailure(error, status, "Failed to remove cart item");
+  }
+}, { role: ["buyer"], params: buyerCartItemParams }).post("/cart/sync", async ({ session, body, status }) => {
+  try {
+    return await syncBuyerCart(session.userId, body.items);
+  } catch (error) {
+    return cartFailure(error, status, "Failed to sync cart");
+  }
+}, { role: ["buyer"], body: buyerCartSyncBody }).delete("/cart", async ({ session, status }) => {
+  try {
+    return await clearBuyerCart(session.userId);
+  } catch (error) {
+    return cartFailure(error, status, "Failed to clear cart");
+  }
+}, { role: ["buyer"] });
+
 // src/modules/buyer/index.ts
-var buyerRoute = new Elysia({ prefix: "/buyer" }).use(buyerProfileReadRoute).use(buyerProfileAvatarRoute).use(buyerWishlistListRoute).use(buyerWishlistSaveRoute).use(buyerWishlistRemoveRoute).use(buyerSellerFollowRoute).use(buyerCheckoutCreateRoute).use(buyerOrderCreateRoute).use(buyerOrderListRoute).use(buyerOrderGetRoute).use(buyerOrderCancelRoute).use(buyerInquiryRoute).use(buyerProductInquiryRoute).use(buyerReviewRoute).use(buyerReportRoute).use(buyerNoticesRoute).use(buyerNoticeReadRoute);
+var buyerRoute = new Elysia({ prefix: "/buyer" }).use(buyerProfileReadRoute).use(buyerProfileAvatarRoute).use(buyerWishlistListRoute).use(buyerWishlistSaveRoute).use(buyerWishlistRemoveRoute).use(buyerSellerFollowRoute).use(buyerCartRoute).use(buyerCheckoutCreateRoute).use(buyerOrderCreateRoute).use(buyerOrderListRoute).use(buyerOrderGetRoute).use(buyerOrderCancelRoute).use(buyerInquiryRoute).use(buyerProductInquiryRoute).use(buyerReviewRoute).use(buyerProductReviewRoute).use(buyerReportRoute).use(buyerNoticesRoute).use(buyerNoticeReadRoute);
+
+// src/modules/admin/model/admin.me.update.ts
+var adminMeUpdateModel = t.Object({
+  name: t.String({ minLength: 1, maxLength: 100 }),
+  phone: t.Optional(t.Union([t.String({ maxLength: 32 }), t.Null()]))
+});
+var adminMeAvatarModel = t.Object({
+  file: t.File({
+    type: ["image/jpeg", "image/png", "image/webp"],
+    maxSize: 5 * 1024 * 1024
+  })
+});
+
+// src/modules/admin/services/admin.me.read.ts
+async function readAdminSessionMe(userId) {
+  const [account] = await db2.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    image: user.image,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    isActive: user.isActive,
+    twoFactorEnabled: user.twoFactorEnabled,
+    createdAt: user.createdAt
+  }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!account)
+    throw new OrderError(404, "Administrator account not found.");
+  const roles = account.role ?? [];
+  const isSuperAdmin = roles.includes("super_admin");
+  if (!isSuperAdmin && !roles.includes("admin")) {
+    throw new OrderError(403, "Administrator access is required.");
+  }
+  const [permRows, features, image] = await Promise.all([
+    isSuperAdmin ? Promise.resolve([]) : db2.select({ permission: admin_permissions.permission }).from(admin_permissions).where(eq(admin_permissions.adminId, userId)),
+    listFeatureFlags(),
+    getAvatarDisplayUrl(account.image)
+  ]);
+  const permissions = effectiveAdminPermissions(roles, permRows.map((row) => row.permission));
+  return {
+    account: {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      phone: account.phone,
+      image,
+      roles,
+      primaryRole: isSuperAdmin ? "super_admin" : "admin",
+      accountStatus: account.accountStatus,
+      isActive: account.isActive,
+      twoFactorEnabled: account.twoFactorEnabled,
+      createdAt: account.createdAt
+    },
+    permissions,
+    features
+  };
+}
+
+// src/modules/admin/services/admin.me.update.ts
+async function updateAdminMeProfile(userId, dto) {
+  const name = dto.name.trim();
+  if (!name)
+    throw new OrderError(400, "Name is required.");
+  const phone = dto.phone === undefined ? undefined : dto.phone?.trim() || null;
+  await db2.update(user).set({
+    name,
+    ...phone !== undefined ? { phone } : {}
+  }).where(eq(user.id, userId));
+  return readAdminSessionMe(userId);
+}
+
+// src/modules/admin/services/admin.me.avatar.ts
+async function updateAdminMeAvatar(userId, file) {
+  try {
+    return await uploadUserAvatar(userId, file);
+  } catch (error) {
+    if (error instanceof OrderError)
+      throw error;
+    console.error("[Admin Avatar Upload Error]:", error);
+    throw new Error(error?.message || "Failed to upload profile photo");
+  }
+}
+
+// src/modules/admin/services/admin.me.avatar-delete.ts
+async function deleteAdminMeAvatar(userId) {
+  return removeUserAvatar(userId);
+}
+
+// src/modules/admin/services/admin.features.list.ts
+async function readAdminFeatures() {
+  const features = await listFeatureFlags();
+  return { features };
+}
+
+// src/modules/admin/index/admin.me.ts
+function adminMeError(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var adminMeRoute = new Elysia().use(sessionAuth).get("/me", async ({ session, status }) => {
+  try {
+    return await readAdminSessionMe(session.userId);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to read admin session");
+  }
+}, { role: ["admin", "super_admin"] }).patch("/me", async ({ session, body, status }) => {
+  try {
+    return await updateAdminMeProfile(session.userId, body);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to update admin profile");
+  }
+}, { role: ["admin", "super_admin"], body: adminMeUpdateModel }).post("/me/avatar", async ({ session, body, status }) => {
+  try {
+    return await updateAdminMeAvatar(session.userId, body.file);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to upload admin profile photo");
+  }
+}, { role: ["admin", "super_admin"], body: adminMeAvatarModel }).delete("/me/avatar", async ({ session, status }) => {
+  try {
+    return await deleteAdminMeAvatar(session.userId);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to remove admin profile photo");
+  }
+}, { role: ["admin", "super_admin"] }).get("/features", async ({ status }) => {
+  try {
+    return await readAdminFeatures();
+  } catch (error) {
+    return adminMeError(error, status, "Failed to read feature flags");
+  }
+}, { role: ["admin", "super_admin"] });
 
 // src/modules/admin/services/admin.performance.ts
 async function readAdminPerformance() {
@@ -185308,10 +187781,2524 @@ var adminPerformanceRoute = new Elysia().use(sessionAuth).get("/performance", as
     console.error(error);
     return status(500, { message: "Failed to read performance" });
   }
-}, { role: ["admin"] });
+}, { role: ["admin", "super_admin"] });
+
+// src/modules/admin/model/admin.accreditation.ts
+var accreditationListQuery = t.Object({
+  status: t.Optional(t.Union([
+    t.Literal("pending"),
+    t.Literal("approved"),
+    t.Literal("rejected")
+  ])),
+  targetRole: t.Optional(t.Union([t.Literal("buyer"), t.Literal("seller")])),
+  search: t.Optional(t.String({ maxLength: 120 })),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
+  offset: t.Optional(t.Integer({ minimum: 0 }))
+});
+var accreditationIdParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+var accreditationDocParams = t.Object({
+  id: t.String({ format: "uuid" }),
+  docId: t.String({ format: "uuid" })
+});
+var accreditationApproveBody = t.Optional(t.Object({
+  reviewNote: t.Optional(t.String({ maxLength: 1000 }))
+}, { additionalProperties: false }));
+var accreditationRejectBody = t.Object({
+  reviewNote: t.String({ minLength: 10, maxLength: 1000 })
+}, { additionalProperties: false });
+
+// src/modules/admin/services/admin.accreditation.list.ts
+async function listAccreditationApplications(query) {
+  const limit = query.limit ?? 25;
+  const offset = query.offset ?? 0;
+  const search = query.search?.trim();
+  const filters = [];
+  if (query.status)
+    filters.push(eq(accreditation_applications.status, query.status));
+  if (query.targetRole)
+    filters.push(eq(accreditation_applications.targetRole, query.targetRole));
+  if (search) {
+    const pattern = `%${search}%`;
+    filters.push(or(ilike(user.name, pattern), ilike(user.email, pattern)));
+  }
+  const whereClause = filters.length ? and(...filters) : undefined;
+  const [rows, totalRow] = await Promise.all([
+    db2.select({
+      id: accreditation_applications.id,
+      applicantId: accreditation_applications.applicantId,
+      applicantName: user.name,
+      applicantEmail: user.email,
+      applicantPhone: user.phone,
+      applicantStatus: user.accountStatus,
+      targetRole: accreditation_applications.targetRole,
+      status: accreditation_applications.status,
+      notes: accreditation_applications.notes,
+      reviewNote: accreditation_applications.reviewNote,
+      reviewedBy: accreditation_applications.reviewedBy,
+      reviewedAt: accreditation_applications.reviewedAt,
+      createdAt: accreditation_applications.createdAt
+    }).from(accreditation_applications).innerJoin(user, eq(accreditation_applications.applicantId, user.id)).where(whereClause).orderBy(desc(accreditation_applications.createdAt)).limit(limit).offset(offset),
+    db2.select({ total: count() }).from(accreditation_applications).innerJoin(user, eq(accreditation_applications.applicantId, user.id)).where(whereClause)
+  ]);
+  return {
+    applications: rows,
+    total: Number(totalRow[0]?.total ?? 0),
+    limit,
+    offset
+  };
+}
+
+// src/modules/admin/services/admin.accreditation.get.ts
+async function getAccreditationApplication(applicationId) {
+  const reviewer = alias(user, "reviewer");
+  const [application] = await db2.select({
+    id: accreditation_applications.id,
+    applicantId: accreditation_applications.applicantId,
+    applicantName: user.name,
+    applicantEmail: user.email,
+    applicantPhone: user.phone,
+    applicantAccountStatus: user.accountStatus,
+    applicantRoles: user.role,
+    targetRole: accreditation_applications.targetRole,
+    status: accreditation_applications.status,
+    notes: accreditation_applications.notes,
+    reviewNote: accreditation_applications.reviewNote,
+    reviewedBy: accreditation_applications.reviewedBy,
+    reviewerName: reviewer.name,
+    reviewedAt: accreditation_applications.reviewedAt,
+    createdAt: accreditation_applications.createdAt,
+    updatedAt: accreditation_applications.updatedAt
+  }).from(accreditation_applications).innerJoin(user, eq(accreditation_applications.applicantId, user.id)).leftJoin(reviewer, eq(accreditation_applications.reviewedBy, reviewer.id)).where(eq(accreditation_applications.id, applicationId)).limit(1);
+  if (!application)
+    throw new OrderError(404, "Accreditation application not found.");
+  const documents = await db2.select({
+    linkId: accreditation_application_documents.id,
+    documentId: user_documents.id,
+    label: accreditation_application_documents.label,
+    purpose: user_documents.purpose,
+    fileName: user_documents.fileName,
+    contentType: user_documents.contentType,
+    sizeBytes: user_documents.sizeBytes,
+    createdAt: user_documents.createdAt
+  }).from(accreditation_application_documents).innerJoin(user_documents, eq(accreditation_application_documents.documentId, user_documents.id)).where(eq(accreditation_application_documents.applicationId, applicationId));
+  return {
+    application: {
+      ...application,
+      documents
+    }
+  };
+}
+
+// src/modules/admin/services/admin.accreditation.document.ts
+async function getAccreditationApplicationDocument(applicationId, documentId) {
+  const [attached] = await db2.select({
+    documentId: user_documents.id,
+    label: accreditation_application_documents.label,
+    purpose: user_documents.purpose,
+    fileName: user_documents.fileName,
+    contentType: user_documents.contentType,
+    sizeBytes: user_documents.sizeBytes,
+    objectKey: user_documents.objectKey,
+    createdAt: user_documents.createdAt
+  }).from(accreditation_application_documents).innerJoin(user_documents, eq(accreditation_application_documents.documentId, user_documents.id)).where(and(eq(accreditation_application_documents.applicationId, applicationId), eq(accreditation_application_documents.documentId, documentId))).limit(1);
+  if (!attached) {
+    throw new OrderError(404, "Document is not attached to this accreditation application.");
+  }
+  return {
+    documentId: attached.documentId,
+    label: attached.label,
+    purpose: attached.purpose,
+    fileName: attached.fileName,
+    contentType: attached.contentType,
+    sizeBytes: attached.sizeBytes,
+    createdAt: attached.createdAt,
+    downloadUrl: await createPrivateDownloadUrl(attached.objectKey, 300)
+  };
+}
+
+// src/utils/audit-log/index.ts
+function readRequestMeta(headers) {
+  if (!headers)
+    return { ipAddress: null, userAgent: null };
+  const forwarded = headers.get("cf-connecting-ip") ?? headers.get("x-real-ip") ?? headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const userAgent = headers.get("user-agent")?.slice(0, 500) ?? null;
+  return { ipAddress: forwarded, userAgent };
+}
+async function writeAuditLog(tx, input) {
+  await tx.insert(audit_logs).values({
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    action: input.action,
+    targetType: input.targetType,
+    targetId: input.targetId,
+    metadata: input.metadata ?? {},
+    ipAddress: input.ipAddress ?? null,
+    userAgent: input.userAgent ?? null
+  });
+}
+
+// src/modules/admin/services/admin.accreditation.approve.ts
+async function approveAccreditationApplication(actorId, actorRoles, applicationId, reviewNote, headers) {
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const cleanNote = reviewNote?.trim() || null;
+  const result = await db2.transaction(async (tx) => {
+    const [appRow] = await tx.select().from(accreditation_applications).where(eq(accreditation_applications.id, applicationId)).for("update").limit(1);
+    if (!appRow)
+      throw new OrderError(404, "Accreditation application not found.");
+    if (appRow.status !== "pending") {
+      throw new OrderError(409, `Application has already been ${appRow.status}.`);
+    }
+    const [applicant] = await tx.select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      accountStatus: user.accountStatus
+    }).from(user).where(eq(user.id, appRow.applicantId)).for("update").limit(1);
+    if (!applicant)
+      throw new OrderError(404, "Applicant account not found.");
+    const roles = applicant.role ?? [];
+    if (roles.includes("admin") || roles.includes("super_admin")) {
+      throw new OrderError(403, "Administrator accounts do not undergo accreditation.");
+    }
+    const now = new Date;
+    const [updatedApp] = await tx.update(accreditation_applications).set({
+      status: "approved",
+      reviewNote: cleanNote,
+      reviewedBy: actorId,
+      reviewedAt: now,
+      updatedAt: now
+    }).where(eq(accreditation_applications.id, applicationId)).returning();
+    const updatedRoles = roles.includes(appRow.targetRole) ? roles : [...roles, appRow.targetRole];
+    await tx.update(user).set({
+      role: updatedRoles,
+      accountStatus: "active",
+      isActive: true,
+      emailVerified: true,
+      statusReason: null,
+      updatedAt: now
+    }).where(eq(user.id, applicant.id));
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "accreditation.approve",
+      targetType: "accreditation_application",
+      targetId: applicationId,
+      metadata: {
+        applicantId: applicant.id,
+        targetRole: appRow.targetRole,
+        reviewNote: cleanNote
+      },
+      ...meta
+    });
+    return { updatedApp, applicant };
+  });
+  forgetUserStatus(result.applicant.id);
+  try {
+    await sendEmail(result.applicant.email, "Your Agrivive account is approved", `Hello ${result.applicant.name || "there"},
+
+Your ${result.updatedApp?.targetRole || ""} accreditation application has been approved. You can now sign in and use Agrivive.${cleanNote ? `
+
+Reviewer note: ${cleanNote}` : ""}`, `accreditation-approved:${applicationId}`);
+  } catch (err) {
+    console.warn("Could not send accreditation approval email", err);
+  }
+  return { application: result.updatedApp };
+}
+
+// src/modules/admin/services/admin.accreditation.reject.ts
+async function rejectAccreditationApplication(actorId, actorRoles, applicationId, reviewNote, headers) {
+  const cleanNote = reviewNote.trim();
+  if (cleanNote.length < 10) {
+    throw new OrderError(400, "Provide a clear rejection note of at least 10 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const [appRow] = await tx.select().from(accreditation_applications).where(eq(accreditation_applications.id, applicationId)).for("update").limit(1);
+    if (!appRow)
+      throw new OrderError(404, "Accreditation application not found.");
+    if (appRow.status !== "pending") {
+      throw new OrderError(409, `Application has already been ${appRow.status}.`);
+    }
+    const [applicant] = await tx.select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      accountStatus: user.accountStatus
+    }).from(user).where(eq(user.id, appRow.applicantId)).for("update").limit(1);
+    if (!applicant)
+      throw new OrderError(404, "Applicant account not found.");
+    const now = new Date;
+    const [updatedApp] = await tx.update(accreditation_applications).set({
+      status: "rejected",
+      reviewNote: cleanNote,
+      reviewedBy: actorId,
+      reviewedAt: now,
+      updatedAt: now
+    }).where(eq(accreditation_applications.id, applicationId)).returning();
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "accreditation.reject",
+      targetType: "accreditation_application",
+      targetId: applicationId,
+      metadata: {
+        applicantId: applicant.id,
+        targetRole: appRow.targetRole,
+        reviewNote: cleanNote
+      },
+      ...meta
+    });
+    return { updatedApp, applicant };
+  });
+  forgetUserStatus(result.applicant.id);
+  try {
+    await sendEmail(result.applicant.email, "Update on your Agrivive accreditation application", `Hello ${result.applicant.name || "there"},
+
+Your accreditation application needs changes before we can approve it.
+
+Reason: ${cleanNote}
+
+You can sign in to Agrivive to upload updated documents and submit a new application.`, `accreditation-rejected:${applicationId}`);
+  } catch (err) {
+    console.warn("Could not send accreditation rejection email", err);
+  }
+  return { application: result.updatedApp };
+}
+
+// src/modules/admin/index/admin.accreditation.ts
+function accreditationError(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var guard2 = {
+  permission: "accreditation.review",
+  featureFlag: "accreditation"
+};
+var adminAccreditationRoute = new Elysia().use(sessionAuth).get("/accreditation", async ({ query, status }) => {
+  try {
+    return await listAccreditationApplications(query);
+  } catch (error) {
+    return accreditationError(error, status, "Could not list accreditation applications");
+  }
+}, { adminGuard: guard2, query: accreditationListQuery }).get("/accreditation/:id", async ({ params, status }) => {
+  try {
+    return await getAccreditationApplication(params.id);
+  } catch (error) {
+    return accreditationError(error, status, "Could not load accreditation application");
+  }
+}, { adminGuard: guard2, params: accreditationIdParams }).get("/accreditation/:id/documents/:docId", async ({ params, status }) => {
+  try {
+    return await getAccreditationApplicationDocument(params.id, params.docId);
+  } catch (error) {
+    return accreditationError(error, status, "Could not open application document");
+  }
+}, { adminGuard: guard2, params: accreditationDocParams }).post("/accreditation/:id/approve", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await approveAccreditationApplication(session.userId, user.role, params.id, body?.reviewNote, request.headers);
+  } catch (error) {
+    return accreditationError(error, status, "Could not approve accreditation application");
+  }
+}, { adminGuard: guard2, params: accreditationIdParams, body: accreditationApproveBody }).post("/accreditation/:id/reject", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await rejectAccreditationApplication(session.userId, user.role, params.id, body.reviewNote, request.headers);
+  } catch (error) {
+    return accreditationError(error, status, "Could not reject accreditation application");
+  }
+}, { adminGuard: guard2, params: accreditationIdParams, body: accreditationRejectBody });
+
+// src/modules/admin/model/admin.reports.ts
+var adminReportStatusLiteral = t.Union([
+  t.Literal("submitted"),
+  t.Literal("pending_corroboration"),
+  t.Literal("in_review"),
+  t.Literal("confirmed"),
+  t.Literal("rejected"),
+  t.Literal("resolved"),
+  t.Literal("dismissed"),
+  t.Literal("disputed"),
+  t.Literal("overturned")
+]);
+var adminReportListQuery = t.Object({
+  status: t.Optional(adminReportStatusLiteral),
+  reason: t.Optional(t.String({ maxLength: 80 })),
+  subjectId: t.Optional(t.String({ maxLength: 120 })),
+  reporterId: t.Optional(t.String({ maxLength: 120 })),
+  search: t.Optional(t.String({ maxLength: 120 })),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
+  offset: t.Optional(t.Integer({ minimum: 0 }))
+});
+var adminReportIdParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+var adminReportStatusBody = t.Object({
+  status: t.Union([
+    t.Literal("submitted"),
+    t.Literal("pending_corroboration"),
+    t.Literal("in_review"),
+    t.Literal("confirmed"),
+    t.Literal("rejected"),
+    t.Literal("resolved"),
+    t.Literal("dismissed")
+  ]),
+  adminNotes: t.Optional(t.String({ maxLength: 2000 })),
+  resolution: t.Optional(t.String({ maxLength: 500 }))
+}, { additionalProperties: false });
+
+// src/modules/admin/services/admin.reports.list.ts
+async function listAdminReports(query) {
+  const limit = query.limit ?? 25;
+  const offset = query.offset ?? 0;
+  const search = query.search?.trim();
+  const reporter = alias(user, "reporter");
+  const subject = alias(user, "subject");
+  const filters = [];
+  if (query.status)
+    filters.push(eq(order_reports.status, query.status));
+  if (query.reason?.trim())
+    filters.push(eq(order_reports.reason, query.reason.trim()));
+  if (query.subjectId?.trim())
+    filters.push(eq(order_reports.subjectId, query.subjectId.trim()));
+  if (query.reporterId?.trim())
+    filters.push(eq(order_reports.reporterId, query.reporterId.trim()));
+  if (search) {
+    const pattern = `%${search}%`;
+    filters.push(or(ilike(subject.name, pattern), ilike(subject.email, pattern), ilike(reporter.name, pattern), ilike(order_reports.details, pattern)));
+  }
+  const whereClause = filters.length ? and(...filters) : undefined;
+  const [rows, totalRow] = await Promise.all([
+    db2.select({
+      id: order_reports.id,
+      orderId: order_reports.orderId,
+      reason: order_reports.reason,
+      details: order_reports.details,
+      status: order_reports.status,
+      resolution: order_reports.resolution,
+      adminNotes: order_reports.adminNotes,
+      assignedAdminId: order_reports.assignedAdminId,
+      reviewedBy: order_reports.reviewedBy,
+      reviewedAt: order_reports.reviewedAt,
+      resolvedAt: order_reports.resolvedAt,
+      createdAt: order_reports.createdAt,
+      reporterId: order_reports.reporterId,
+      reporterName: reporter.name,
+      reporterEmail: reporter.email,
+      subjectId: order_reports.subjectId,
+      subjectName: subject.name,
+      subjectEmail: subject.email,
+      subjectStatus: subject.accountStatus,
+      subjectRoles: subject.role
+    }).from(order_reports).innerJoin(reporter, eq(order_reports.reporterId, reporter.id)).innerJoin(subject, eq(order_reports.subjectId, subject.id)).where(whereClause).orderBy(desc(order_reports.createdAt)).limit(limit).offset(offset),
+    db2.select({ total: count() }).from(order_reports).innerJoin(reporter, eq(order_reports.reporterId, reporter.id)).innerJoin(subject, eq(order_reports.subjectId, subject.id)).where(whereClause)
+  ]);
+  return {
+    reports: rows,
+    total: Number(totalRow[0]?.total ?? 0),
+    limit,
+    offset
+  };
+}
+
+// src/modules/admin/services/admin.reports.get.ts
+async function getAdminReport(reportId) {
+  const reporter = alias(user, "reporter");
+  const subject = alias(user, "subject");
+  const reviewer = alias(user, "reviewer");
+  const [report] = await db2.select({
+    id: order_reports.id,
+    orderId: order_reports.orderId,
+    reason: order_reports.reason,
+    details: order_reports.details,
+    status: order_reports.status,
+    resolution: order_reports.resolution,
+    adminNotes: order_reports.adminNotes,
+    assignedAdminId: order_reports.assignedAdminId,
+    reviewedBy: order_reports.reviewedBy,
+    reviewerName: reviewer.name,
+    reviewedAt: order_reports.reviewedAt,
+    resolvedAt: order_reports.resolvedAt,
+    createdAt: order_reports.createdAt,
+    updatedAt: order_reports.updatedAt,
+    orderStatus: orders.status,
+    orderTotalAmount: orders.totalAmount,
+    orderCreatedAt: orders.createdAt,
+    reporterId: order_reports.reporterId,
+    reporterName: reporter.name,
+    reporterEmail: reporter.email,
+    reporterRoles: reporter.role,
+    subjectId: order_reports.subjectId,
+    subjectName: subject.name,
+    subjectEmail: subject.email,
+    subjectRoles: subject.role,
+    subjectAccountStatus: subject.accountStatus
+  }).from(order_reports).innerJoin(orders, eq(order_reports.orderId, orders.id)).innerJoin(reporter, eq(order_reports.reporterId, reporter.id)).innerJoin(subject, eq(order_reports.subjectId, subject.id)).leftJoin(reviewer, eq(order_reports.reviewedBy, reviewer.id)).where(eq(order_reports.id, reportId)).limit(1);
+  if (!report)
+    throw new OrderError(404, "Report not found.");
+  const files = await db2.select().from(order_report_evidence).where(eq(order_report_evidence.reportId, reportId)).orderBy(asc(order_report_evidence.createdAt));
+  const evidence = await Promise.all(files.map(async (file) => ({
+    id: file.id,
+    contentType: file.contentType,
+    sizeBytes: file.sizeBytes,
+    createdAt: file.createdAt,
+    downloadUrl: await createPrivateDownloadUrl(file.objectKey, 300)
+  })));
+  return {
+    report: {
+      ...report,
+      evidence
+    }
+  };
+}
+
+// src/modules/admin/services/admin.reports.status.ts
+var terminalStatuses = new Set(["confirmed", "rejected", "resolved", "dismissed"]);
+async function updateAdminReportStatus(actorId, actorRoles, reportId, input, headers) {
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  return db2.transaction(async (tx) => {
+    const [existing] = await tx.select().from(order_reports).where(eq(order_reports.id, reportId)).for("update").limit(1);
+    if (!existing)
+      throw new OrderError(404, "Report not found.");
+    const now = new Date;
+    const isTerminal = terminalStatuses.has(input.status);
+    const nextNotes = input.adminNotes !== undefined ? input.adminNotes.trim() || null : existing.adminNotes;
+    const nextResolution = input.resolution !== undefined ? input.resolution.trim() || null : existing.resolution;
+    const [updated] = await tx.update(order_reports).set({
+      status: input.status,
+      adminNotes: nextNotes,
+      resolution: nextResolution,
+      assignedAdminId: input.status === "in_review" ? actorId : existing.assignedAdminId,
+      reviewedBy: actorId,
+      reviewedAt: now,
+      resolvedAt: isTerminal ? now : null,
+      updatedAt: now
+    }).where(eq(order_reports.id, reportId)).returning();
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "report.status.update",
+      targetType: "report",
+      targetId: reportId,
+      metadata: {
+        subjectId: existing.subjectId,
+        previousStatus: existing.status,
+        newStatus: input.status,
+        resolution: nextResolution
+      },
+      ...meta
+    });
+    return { report: updated };
+  });
+}
+
+// src/modules/admin/index/admin.reports.ts
+function reportFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var adminReportsRoute = new Elysia().use(sessionAuth).get("/reports", async ({ query, status }) => {
+  try {
+    return await listAdminReports(query);
+  } catch (error) {
+    return reportFailure(error, status, "Could not list reports");
+  }
+}, { adminGuard: { permission: "reports.manage" }, query: adminReportListQuery }).get("/reports/:id", async ({ params, status }) => {
+  try {
+    return await getAdminReport(params.id);
+  } catch (error) {
+    return reportFailure(error, status, "Could not load report");
+  }
+}, { adminGuard: { permission: "reports.manage" }, params: adminReportIdParams }).patch("/reports/:id/status", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await updateAdminReportStatus(session.userId, user.role, params.id, body, request.headers);
+  } catch (error) {
+    return reportFailure(error, status, "Could not update report status");
+  }
+}, {
+  adminGuard: { permission: "reports.manage" },
+  params: adminReportIdParams,
+  body: adminReportStatusBody
+});
+
+// src/modules/admin/model/admin.users.ts
+var adminUserListQuery = t.Object({
+  role: t.Optional(t.Union([t.Literal("buyer"), t.Literal("seller")])),
+  accountStatus: t.Optional(t.Union([
+    t.Literal("active"),
+    t.Literal("pending_accreditation"),
+    t.Literal("suspended"),
+    t.Literal("blocked"),
+    t.Literal("deactivated")
+  ])),
+  hasInReviewReport: t.Optional(t.BooleanString()),
+  search: t.Optional(t.String({ maxLength: 120 })),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
+  offset: t.Optional(t.Integer({ minimum: 0 }))
+});
+var adminUserIdParams = t.Object({
+  id: t.String({ minLength: 1 })
+});
+var adminModerationHistoryQuery = t.Object({
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
+  offset: t.Optional(t.Integer({ minimum: 0 }))
+});
+var adminWarnBody = t.Object({
+  reason: t.String({ minLength: 10, maxLength: 1000 }),
+  reportId: t.Optional(t.String({ format: "uuid" }))
+}, { additionalProperties: false });
+var adminSuspendBody = t.Object({
+  durationHours: t.Integer({ minimum: 1, maximum: 2160 }),
+  reason: t.String({ minLength: 10, maxLength: 1000 }),
+  reportId: t.Optional(t.String({ format: "uuid" }))
+}, { additionalProperties: false });
+var adminLiftSuspensionBody = t.Object({
+  reason: t.String({ minLength: 5, maxLength: 1000 })
+}, { additionalProperties: false });
+var adminBlockOrDeactivateBody = t.Object({
+  reason: t.String({ minLength: 10, maxLength: 1000 }),
+  reportId: t.Optional(t.String({ format: "uuid" }))
+}, { additionalProperties: false });
+var adminLiftBlockBody = t.Object({
+  reason: t.String({ minLength: 5, maxLength: 1000 })
+}, { additionalProperties: false });
+
+// src/modules/admin/services/admin.users.list.ts
+async function listModeratableUsers(query) {
+  const limit = query.limit ?? 25;
+  const offset = query.offset ?? 0;
+  const search = query.search?.trim();
+  const filters = [
+    sql3`NOT ('admin'::"role" = ANY(${user.role}) OR 'super_admin'::"role" = ANY(${user.role}))`,
+    sql3`('buyer'::"role" = ANY(${user.role}) OR 'seller'::"role" = ANY(${user.role}))`
+  ];
+  if (query.role === "buyer") {
+    filters.push(sql3`'buyer'::"role" = ANY(${user.role})`);
+  } else if (query.role === "seller") {
+    filters.push(sql3`'seller'::"role" = ANY(${user.role})`);
+  }
+  if (query.accountStatus) {
+    filters.push(eq(user.accountStatus, query.accountStatus));
+  }
+  if (query.hasInReviewReport === true) {
+    filters.push(sql3`EXISTS (SELECT 1 FROM "order_reports" r WHERE r."subject_id" = ${user.id} AND r."status" = 'in_review')`);
+  }
+  if (search) {
+    const pattern = `%${search}%`;
+    filters.push(or(ilike(user.name, pattern), ilike(user.email, pattern), ilike(user.phone, pattern)));
+  }
+  const whereClause = and(...filters);
+  const [rows, totalRow] = await Promise.all([
+    db2.select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      roles: user.role,
+      accountStatus: user.accountStatus,
+      suspendedUntil: user.suspendedUntil,
+      statusReason: user.statusReason,
+      isActive: user.isActive,
+      emailVerified: user.emailVerified,
+      lastActiveAt: user.lastActiveAt,
+      createdAt: user.createdAt
+    }).from(user).where(whereClause).orderBy(desc(user.createdAt)).limit(limit).offset(offset),
+    db2.select({ total: count() }).from(user).where(whereClause)
+  ]);
+  const userIds = rows.map((row) => row.id);
+  const inReviewCounts = userIds.length ? await db2.select({
+    subjectId: order_reports.subjectId,
+    count: count()
+  }).from(order_reports).where(and(inArray(order_reports.subjectId, userIds), eq(order_reports.status, "in_review"))).groupBy(order_reports.subjectId) : [];
+  const inReviewMap = new Map(inReviewCounts.map((r) => [r.subjectId, Number(r.count)]));
+  return {
+    users: rows.map((row) => ({
+      ...row,
+      inReviewReportCount: inReviewMap.get(row.id) ?? 0
+    })),
+    total: Number(totalRow[0]?.total ?? 0),
+    limit,
+    offset
+  };
+}
+
+// src/modules/admin/services/admin.users.get.ts
+async function getUserInvestigation(targetUserId) {
+  const [targetRow] = await db2.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    suspendedUntil: user.suspendedUntil,
+    statusReason: user.statusReason,
+    isActive: user.isActive,
+    emailVerified: user.emailVerified,
+    lastActiveAt: user.lastActiveAt,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt
+  }).from(user).where(eq(user.id, targetUserId)).limit(1);
+  if (!targetRow)
+    throw new OrderError(404, "User account not found.");
+  assertTargetIsBuyerOrSeller({
+    ...targetRow,
+    role: targetRow.role ?? [],
+    accountStatus: targetRow.accountStatus
+  });
+  const actor = alias(user, "actor");
+  const reporter = alias(user, "reporter");
+  const [stallProfile, standing, reportsAgainst, automatedActions, modHistory] = await Promise.all([
+    targetRow.role?.includes("seller") ? db2.select({
+      id: sellers_profile.id,
+      shopName: sellers_profile.shopName,
+      detailAddress: sellers_profile.detailAddress,
+      phoneNumber: sellers_profile.phoneNumber,
+      createdAt: sellers_profile.createdAt
+    }).from(sellers_profile).where(and(eq(sellers_profile.userId, targetUserId), eq(sellers_profile.isCurrent, true))).limit(1).then((r) => r[0] ?? null) : Promise.resolve(null),
+    readTrustStanding(targetUserId),
+    db2.select({
+      id: order_reports.id,
+      orderId: order_reports.orderId,
+      reason: order_reports.reason,
+      details: order_reports.details,
+      status: order_reports.status,
+      resolution: order_reports.resolution,
+      adminNotes: order_reports.adminNotes,
+      reporterId: order_reports.reporterId,
+      reporterName: reporter.name,
+      createdAt: order_reports.createdAt,
+      reviewedAt: order_reports.reviewedAt
+    }).from(order_reports).innerJoin(reporter, eq(order_reports.reporterId, reporter.id)).where(eq(order_reports.subjectId, targetUserId)).orderBy(desc(order_reports.createdAt)).limit(25),
+    db2.select({
+      id: trust_actions.id,
+      actionType: trust_actions.actionType,
+      level: trust_actions.level,
+      weightedPoints: trust_actions.weightedPoints,
+      reason: trust_actions.reason,
+      startsAt: trust_actions.startsAt,
+      endsAt: trust_actions.endsAt,
+      revokedAt: trust_actions.revokedAt,
+      createdAt: trust_actions.createdAt
+    }).from(trust_actions).where(eq(trust_actions.subjectId, targetUserId)).orderBy(desc(trust_actions.createdAt)).limit(15),
+    db2.select({
+      id: user_moderation_history.id,
+      action: user_moderation_history.action,
+      reportId: user_moderation_history.reportId,
+      reason: user_moderation_history.reason,
+      durationHours: user_moderation_history.durationHours,
+      expiresAt: user_moderation_history.expiresAt,
+      previousStatus: user_moderation_history.previousStatus,
+      newStatus: user_moderation_history.newStatus,
+      actorId: user_moderation_history.actorId,
+      actorName: actor.name,
+      createdAt: user_moderation_history.createdAt
+    }).from(user_moderation_history).leftJoin(actor, eq(user_moderation_history.actorId, actor.id)).where(eq(user_moderation_history.targetUserId, targetUserId)).orderBy(desc(user_moderation_history.createdAt)).limit(25)
+  ]);
+  const inReviewReports = reportsAgainst.filter((r) => r.status === "in_review");
+  return {
+    user: {
+      ...targetRow,
+      roles: targetRow.role ?? []
+    },
+    sellerProfile: stallProfile,
+    trustStanding: {
+      score: standing.score,
+      level: standing.level,
+      trusted: standing.trusted,
+      underWatch: standing.underWatch,
+      needsReview: standing.needsReview,
+      rating: standing.rating,
+      fault: standing.fault
+    },
+    inReviewReports,
+    reportsAgainst,
+    automatedTrustActions: automatedActions,
+    moderationHistory: modHistory
+  };
+}
+
+// src/modules/admin/services/admin.users.moderation-history.ts
+async function listUserModerationHistory(targetUserId, limit = 25, offset = 0) {
+  const [targetRow] = await db2.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    suspendedUntil: user.suspendedUntil,
+    statusReason: user.statusReason,
+    isActive: user.isActive,
+    emailVerified: user.emailVerified,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt
+  }).from(user).where(eq(user.id, targetUserId)).limit(1);
+  if (!targetRow)
+    throw new OrderError(404, "User account not found.");
+  assertTargetIsBuyerOrSeller({
+    ...targetRow,
+    role: targetRow.role ?? [],
+    accountStatus: targetRow.accountStatus
+  });
+  const actor = alias(user, "actor");
+  const [rows, totalRow] = await Promise.all([
+    db2.select({
+      id: user_moderation_history.id,
+      action: user_moderation_history.action,
+      reportId: user_moderation_history.reportId,
+      reason: user_moderation_history.reason,
+      durationHours: user_moderation_history.durationHours,
+      expiresAt: user_moderation_history.expiresAt,
+      previousStatus: user_moderation_history.previousStatus,
+      newStatus: user_moderation_history.newStatus,
+      actorId: user_moderation_history.actorId,
+      actorName: actor.name,
+      actorRole: actor.role,
+      createdAt: user_moderation_history.createdAt
+    }).from(user_moderation_history).leftJoin(actor, eq(user_moderation_history.actorId, actor.id)).where(eq(user_moderation_history.targetUserId, targetUserId)).orderBy(desc(user_moderation_history.createdAt)).limit(limit).offset(offset),
+    db2.select({ total: count() }).from(user_moderation_history).where(eq(user_moderation_history.targetUserId, targetUserId))
+  ]);
+  return {
+    history: rows,
+    total: Number(totalRow[0]?.total ?? 0),
+    limit,
+    offset
+  };
+}
+
+// src/modules/admin/services/admin.users.warn.ts
+async function warnUserAccount(actorId, actorRoles, targetUserId, input, headers) {
+  assertNotSelf(actorId, targetUserId, "warn your own account");
+  const cleanReason = input.reason.trim();
+  if (cleanReason.length < 10) {
+    throw new OrderError(400, "Provide a warning reason of at least 10 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  return db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, targetUserId);
+    assertTargetIsBuyerOrSeller(target);
+    if (target.accountStatus !== "active" || !target.isActive) {
+      throw new OrderError(409, "Warnings can only be issued to active Buyers or Sellers.");
+    }
+    const reportId = await assertHasInReviewReport(tx, targetUserId, input.reportId);
+    const [entry] = await tx.insert(user_moderation_history).values({
+      targetUserId,
+      actorId,
+      action: "warn",
+      reportId,
+      reason: cleanReason,
+      previousStatus: target.accountStatus,
+      newStatus: "active"
+    }).returning();
+    if (entry) {
+      await queueTrustNotice(tx, {
+        noticeKey: `admin-warn:${entry.id}`,
+        recipientId: targetUserId,
+        kind: "trust_action_warning",
+        detail: `Official warning from Agrivive moderation: ${cleanReason}`
+      });
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "user.warn",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: { reportId, reason: cleanReason },
+      ...meta
+    });
+    return { moderation: entry };
+  });
+}
+
+// src/modules/admin/services/admin.users.suspend.ts
+async function suspendUserAccount(actorId, actorRoles, targetUserId, input, headers) {
+  assertNotSelf(actorId, targetUserId, "suspend your own account");
+  const cleanReason = input.reason.trim();
+  if (cleanReason.length < 10) {
+    throw new OrderError(400, "Provide a suspension reason of at least 10 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, targetUserId);
+    assertTargetIsBuyerOrSeller(target);
+    if (target.accountStatus !== "active" || !target.isActive) {
+      throw new OrderError(409, "Only active Buyers or Sellers can be suspended.");
+    }
+    const reportId = await assertHasInReviewReport(tx, targetUserId, input.reportId);
+    const now = new Date;
+    const expiresAt = new Date(now.getTime() + input.durationHours * 3600000);
+    await tx.update(user).set({
+      accountStatus: "suspended",
+      isActive: false,
+      suspendedUntil: expiresAt,
+      statusReason: cleanReason,
+      updatedAt: now
+    }).where(eq(user.id, targetUserId));
+    await revokeUserSessions(tx, targetUserId);
+    const [entry] = await tx.insert(user_moderation_history).values({
+      targetUserId,
+      actorId,
+      action: "suspend",
+      reportId,
+      reason: cleanReason,
+      durationHours: input.durationHours,
+      expiresAt,
+      previousStatus: target.accountStatus,
+      newStatus: "suspended"
+    }).returning();
+    if (entry) {
+      await queueTrustNotice(tx, {
+        noticeKey: `admin-suspend:${entry.id}`,
+        recipientId: targetUserId,
+        kind: "trust_action_restriction",
+        detail: `Your account has been suspended for ${input.durationHours} hour(s): ${cleanReason}`
+      });
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "user.suspend",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: {
+        reportId,
+        durationHours: input.durationHours,
+        expiresAt: expiresAt.toISOString(),
+        reason: cleanReason
+      },
+      ...meta
+    });
+    return entry;
+  });
+  forgetUserStatus(targetUserId);
+  return { moderation: result };
+}
+
+// src/modules/admin/services/admin.users.lift-suspension.ts
+async function liftUserSuspension(actorId, actorRoles, targetUserId, reason, headers) {
+  assertNotSelf(actorId, targetUserId, "lift a restriction on your own account");
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 5) {
+    throw new OrderError(400, "Provide a reason of at least 5 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, targetUserId);
+    assertTargetIsBuyerOrSeller(target);
+    if (target.accountStatus === "blocked" || target.accountStatus === "deactivated") {
+      throw new OrderError(409, "This account is permanently blocked or deactivated. Lifting it requires users.block via lift-block.");
+    }
+    if (target.accountStatus !== "suspended") {
+      throw new OrderError(409, "This account does not have an active suspension to lift.");
+    }
+    const openBlocks = await tx.select({ id: trust_actions.id }).from(trust_actions).where(and(eq(trust_actions.subjectId, targetUserId), eq(trust_actions.actionType, "blocked"), isNull2(trust_actions.revokedAt))).limit(1);
+    await tx.update(user).set({
+      accountStatus: "active",
+      isActive: openBlocks.length === 0,
+      suspendedUntil: null,
+      statusReason: null,
+      updatedAt: new Date
+    }).where(eq(user.id, targetUserId));
+    const [entry] = await tx.insert(user_moderation_history).values({
+      targetUserId,
+      actorId,
+      action: "lift_suspension",
+      reason: cleanReason,
+      previousStatus: target.accountStatus,
+      newStatus: "active"
+    }).returning();
+    if (entry) {
+      await queueTrustNotice(tx, {
+        noticeKey: `admin-lift-suspend:${entry.id}`,
+        recipientId: targetUserId,
+        kind: "trust_action_notice",
+        detail: `Your suspension has been lifted: ${cleanReason}`
+      });
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "user.lift_suspension",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: { reason: cleanReason },
+      ...meta
+    });
+    return entry;
+  });
+  forgetUserStatus(targetUserId);
+  return { moderation: result };
+}
+
+// src/modules/admin/services/admin.users.block.ts
+async function blockUserAccount(actorId, actorRoles, targetUserId, input, headers) {
+  assertNotSelf(actorId, targetUserId, "block your own account");
+  const cleanReason = input.reason.trim();
+  if (cleanReason.length < 10) {
+    throw new OrderError(400, "Provide a block reason of at least 10 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, targetUserId);
+    assertTargetIsBuyerOrSeller(target);
+    if (target.accountStatus !== "active" && target.accountStatus !== "suspended") {
+      throw new OrderError(409, "Only active or suspended Buyers and Sellers can be blocked.");
+    }
+    const reportId = await assertHasInReviewReport(tx, targetUserId, input.reportId);
+    await tx.update(user).set({
+      accountStatus: "blocked",
+      isActive: false,
+      suspendedUntil: null,
+      statusReason: cleanReason,
+      updatedAt: new Date
+    }).where(eq(user.id, targetUserId));
+    await revokeUserSessions(tx, targetUserId);
+    const [entry] = await tx.insert(user_moderation_history).values({
+      targetUserId,
+      actorId,
+      action: "block",
+      reportId,
+      reason: cleanReason,
+      previousStatus: target.accountStatus,
+      newStatus: "blocked"
+    }).returning();
+    if (entry) {
+      await queueTrustNotice(tx, {
+        noticeKey: `admin-block:${entry.id}`,
+        recipientId: targetUserId,
+        kind: "trust_action_blocked",
+        detail: `Your account has been blocked by Agrivive moderation: ${cleanReason}`
+      });
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "user.block",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: {
+        reportId,
+        previousStatus: target.accountStatus,
+        reason: cleanReason
+      },
+      ...meta
+    });
+    return entry;
+  });
+  forgetUserStatus(targetUserId);
+  return { moderation: result };
+}
+
+// src/modules/admin/services/admin.users.deactivate.ts
+async function deactivateUserAccount(actorId, actorRoles, targetUserId, input, headers) {
+  assertNotSelf(actorId, targetUserId, "deactivate your own account");
+  const cleanReason = input.reason.trim();
+  if (cleanReason.length < 10) {
+    throw new OrderError(400, "Provide a deactivation reason of at least 10 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, targetUserId);
+    assertTargetIsBuyerOrSeller(target);
+    if (target.accountStatus !== "active" && target.accountStatus !== "suspended") {
+      throw new OrderError(409, "Only active or suspended Buyers and Sellers can be deactivated.");
+    }
+    const reportId = await assertHasInReviewReport(tx, targetUserId, input.reportId);
+    await tx.update(user).set({
+      accountStatus: "deactivated",
+      isActive: false,
+      suspendedUntil: null,
+      statusReason: cleanReason,
+      updatedAt: new Date
+    }).where(eq(user.id, targetUserId));
+    await revokeUserSessions(tx, targetUserId);
+    const [entry] = await tx.insert(user_moderation_history).values({
+      targetUserId,
+      actorId,
+      action: "deactivate",
+      reportId,
+      reason: cleanReason,
+      previousStatus: target.accountStatus,
+      newStatus: "deactivated"
+    }).returning();
+    if (entry) {
+      await queueTrustNotice(tx, {
+        noticeKey: `admin-deactivate:${entry.id}`,
+        recipientId: targetUserId,
+        kind: "trust_action_blocked",
+        detail: `Your account has been deactivated by Agrivive moderation: ${cleanReason}`
+      });
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "user.deactivate",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: {
+        reportId,
+        previousStatus: target.accountStatus,
+        reason: cleanReason
+      },
+      ...meta
+    });
+    return entry;
+  });
+  forgetUserStatus(targetUserId);
+  return { moderation: result };
+}
+
+// src/modules/admin/services/admin.users.lift-block.ts
+async function liftUserBlockOrDeactivation(actorId, actorRoles, targetUserId, reason, headers) {
+  assertNotSelf(actorId, targetUserId, "lift a restriction on your own account");
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 5) {
+    throw new OrderError(400, "Provide a reason of at least 5 characters.");
+  }
+  const actorRole = resolveActorAdminRole(actorRoles);
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, targetUserId);
+    assertTargetIsBuyerOrSeller(target);
+    if (target.accountStatus !== "blocked" && target.accountStatus !== "deactivated") {
+      throw new OrderError(409, "Only blocked or deactivated accounts can be restored with lift-block. Use lift-suspension for timed suspensions.");
+    }
+    const now = new Date;
+    await tx.update(trust_actions).set({
+      revokedAt: now,
+      revokedBy: actorId,
+      revocationReason: `Restored by administrator: ${cleanReason}`
+    }).where(and(eq(trust_actions.subjectId, targetUserId), eq(trust_actions.actionType, "blocked"), isNull2(trust_actions.revokedAt)));
+    await tx.update(user).set({
+      accountStatus: "active",
+      isActive: true,
+      suspendedUntil: null,
+      statusReason: null,
+      lastActiveAt: now,
+      updatedAt: now
+    }).where(eq(user.id, targetUserId));
+    const [entry] = await tx.insert(user_moderation_history).values({
+      targetUserId,
+      actorId,
+      action: "lift_block",
+      reason: cleanReason,
+      previousStatus: target.accountStatus,
+      newStatus: "active"
+    }).returning();
+    if (entry) {
+      await queueTrustNotice(tx, {
+        noticeKey: `admin-lift-block:${entry.id}`,
+        recipientId: targetUserId,
+        kind: "trust_action_notice",
+        detail: `Your account restriction has been lifted: ${cleanReason}`
+      });
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole,
+      action: "user.lift_block",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: {
+        previousStatus: target.accountStatus,
+        reason: cleanReason
+      },
+      ...meta
+    });
+    return entry;
+  });
+  forgetUserStatus(targetUserId);
+  return { moderation: result };
+}
+
+// src/modules/admin/index/admin.users.ts
+function modFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var adminUsersRoute = new Elysia().use(sessionAuth).get("/users", async ({ query, status }) => {
+  try {
+    return await listModeratableUsers(query);
+  } catch (error) {
+    return modFailure(error, status, "Could not list users");
+  }
+}, { adminGuard: { anyPermission: INVESTIGATION_PERMISSIONS }, query: adminUserListQuery }).get("/users/:id", async ({ params, status }) => {
+  try {
+    return await getUserInvestigation(params.id);
+  } catch (error) {
+    return modFailure(error, status, "Could not load user investigation");
+  }
+}, { adminGuard: { anyPermission: INVESTIGATION_PERMISSIONS }, params: adminUserIdParams }).get("/users/:id/moderation-history", async ({ params, query, status }) => {
+  try {
+    return await listUserModerationHistory(params.id, query.limit, query.offset);
+  } catch (error) {
+    return modFailure(error, status, "Could not load moderation history");
+  }
+}, {
+  adminGuard: { anyPermission: INVESTIGATION_PERMISSIONS },
+  params: adminUserIdParams,
+  query: adminModerationHistoryQuery
+}).post("/users/:id/warn", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await warnUserAccount(session.userId, user.role, params.id, body, request.headers);
+  } catch (error) {
+    return modFailure(error, status, "Could not warn user");
+  }
+}, { adminGuard: { permission: "users.warn" }, params: adminUserIdParams, body: adminWarnBody }).post("/users/:id/suspend", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await suspendUserAccount(session.userId, user.role, params.id, body, request.headers);
+  } catch (error) {
+    return modFailure(error, status, "Could not suspend user");
+  }
+}, { adminGuard: { permission: "users.suspend" }, params: adminUserIdParams, body: adminSuspendBody }).post("/users/:id/lift-suspension", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await liftUserSuspension(session.userId, user.role, params.id, body.reason, request.headers);
+  } catch (error) {
+    return modFailure(error, status, "Could not lift suspension");
+  }
+}, {
+  adminGuard: { permission: "users.suspend" },
+  params: adminUserIdParams,
+  body: adminLiftSuspensionBody
+}).post("/users/:id/block", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await blockUserAccount(session.userId, user.role, params.id, body, request.headers);
+  } catch (error) {
+    return modFailure(error, status, "Could not block user");
+  }
+}, {
+  adminGuard: { permission: "users.block" },
+  params: adminUserIdParams,
+  body: adminBlockOrDeactivateBody
+}).post("/users/:id/deactivate", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await deactivateUserAccount(session.userId, user.role, params.id, body, request.headers);
+  } catch (error) {
+    return modFailure(error, status, "Could not deactivate user");
+  }
+}, {
+  adminGuard: { permission: "users.block" },
+  params: adminUserIdParams,
+  body: adminBlockOrDeactivateBody
+}).post("/users/:id/lift-block", async ({ user, session, request, params, body, status }) => {
+  try {
+    return await liftUserBlockOrDeactivation(session.userId, user.role, params.id, body.reason, request.headers);
+  } catch (error) {
+    return modFailure(error, status, "Could not lift block or deactivation");
+  }
+}, {
+  adminGuard: { permission: "users.block" },
+  params: adminUserIdParams,
+  body: adminLiftBlockBody
+});
 
 // src/modules/admin/index.ts
-var adminRoute = new Elysia({ prefix: "/admin" }).use(adminPerformanceRoute);
+var adminRoute = new Elysia({ prefix: "/admin" }).use(adminMeRoute).use(adminPerformanceRoute).use(adminAccreditationRoute).use(adminReportsRoute).use(adminUsersRoute);
+
+// src/modules/super-admin/model/super-admin.admins.ts
+var adminIdParams = t.Object({
+  id: t.String({ minLength: 1 })
+});
+var adminListQuery = t.Object({
+  status: t.Optional(t.Union([
+    t.Literal("active"),
+    t.Literal("suspended"),
+    t.Literal("deactivated")
+  ])),
+  search: t.Optional(t.String({ maxLength: 120 })),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
+  offset: t.Optional(t.Integer({ minimum: 0 }))
+});
+var promotableBuyersQuery = t.Object({
+  search: t.Optional(t.String({ maxLength: 120 })),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 }))
+});
+var adminCreateBody = t.Object({
+  name: t.String({ minLength: 1, maxLength: 120 }),
+  email: t.String({ format: "email", maxLength: 254 }),
+  phone: t.Optional(t.Nullable(t.String({ maxLength: 32 }))),
+  password: t.Optional(t.String({ minLength: 8, maxLength: 128 })),
+  sendResetEmail: t.Optional(t.Boolean())
+}, { additionalProperties: false });
+var adminUpdateBody = t.Object({
+  name: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
+  phone: t.Optional(t.Nullable(t.String({ maxLength: 32 })))
+}, { additionalProperties: false });
+var adminStatusActionBody = t.Optional(t.Object({
+  reason: t.Optional(t.String({ maxLength: 500 }))
+}, { additionalProperties: false }));
+var adminPromoteBody = t.Object({
+  userId: t.Optional(t.String({ minLength: 1 })),
+  email: t.Optional(t.String({ format: "email" }))
+}, { additionalProperties: false });
+
+// src/modules/super-admin/services/super-admin.admin.create.ts
+import { randomBytes as randomBytes3 } from "crypto";
+async function createAdminAccount(actorId, input, headers) {
+  const name = input.name.trim();
+  const email = input.email.trim().toLowerCase();
+  const phone = input.phone?.trim() || null;
+  if (!name)
+    throw new OrderError(400, "Admin name is required.");
+  if (!email)
+    throw new OrderError(400, "Admin email is required.");
+  if (input.password !== undefined && input.password.length < 8) {
+    throw new OrderError(400, "Password must be at least 8 characters.");
+  }
+  const rawPassword = input.password ?? randomBytes3(24).toString("base64url");
+  const passwordHash = await hashPassword$1(rawPassword);
+  const shouldSendReset = input.sendResetEmail ?? !input.password;
+  const meta = readRequestMeta(headers);
+  const created = await db2.transaction(async (tx) => {
+    const [existing] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+    if (existing) {
+      throw new OrderError(409, "An account with this email already exists.");
+    }
+    const adminId = crypto.randomUUID();
+    const now = new Date;
+    const [adminRow] = await tx.insert(user).values({
+      id: adminId,
+      name,
+      email,
+      phone,
+      emailVerified: true,
+      role: ["admin"],
+      accountStatus: "active",
+      isActive: true,
+      createdAt: now,
+      updatedAt: now
+    }).returning({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive,
+      createdAt: user.createdAt
+    });
+    if (!adminRow)
+      throw new Error("Could not create Admin account.");
+    await tx.insert(account).values({
+      id: crypto.randomUUID(),
+      accountId: adminId,
+      providerId: "credential",
+      userId: adminId,
+      password: passwordHash,
+      createdAt: now,
+      updatedAt: now
+    });
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.create",
+      targetType: "admin",
+      targetId: adminRow.id,
+      metadata: { name, email, phone, resetEmailTriggered: shouldSendReset },
+      ...meta
+    });
+    return adminRow;
+  });
+  let resetEmailSent = false;
+  if (shouldSendReset) {
+    try {
+      await auth.api.requestPasswordReset({
+        body: {
+          email,
+          redirectTo: `${resolveWebAppBaseUrl()}/reset-password`
+        }
+      });
+      resetEmailSent = true;
+    } catch (err) {
+      console.error("Could not send initial password reset email to new Admin", err);
+    }
+  }
+  return {
+    admin: {
+      ...created,
+      permissions: []
+    },
+    resetEmailSent
+  };
+}
+
+// src/modules/super-admin/services/super-admin.admin.list.ts
+async function listAdminAccounts(query) {
+  const limit = query.limit ?? 25;
+  const offset = query.offset ?? 0;
+  const search = query.search?.trim();
+  const filters = [
+    sql3`'admin'::"role" = ANY(${user.role})`,
+    sql3`NOT ('super_admin'::"role" = ANY(${user.role}))`
+  ];
+  if (query.status) {
+    filters.push(eq(user.accountStatus, query.status));
+  }
+  if (search) {
+    const pattern = `%${search}%`;
+    filters.push(or(ilike(user.name, pattern), ilike(user.email, pattern), ilike(user.phone, pattern)));
+  }
+  const whereClause = and(...filters);
+  const [rows, totalRow] = await Promise.all([
+    db2.select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive,
+      lastActiveAt: user.lastActiveAt,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt
+    }).from(user).where(whereClause).orderBy(desc(user.createdAt)).limit(limit).offset(offset),
+    db2.select({ total: count() }).from(user).where(whereClause)
+  ]);
+  const adminIds = rows.map((row) => row.id);
+  const permRows = adminIds.length ? await db2.select({
+    adminId: admin_permissions.adminId,
+    permission: admin_permissions.permission
+  }).from(admin_permissions).where(inArray(admin_permissions.adminId, adminIds)) : [];
+  const permByAdmin = new Map;
+  for (const row of permRows) {
+    const list = permByAdmin.get(row.adminId) ?? [];
+    list.push(row.permission);
+    permByAdmin.set(row.adminId, list);
+  }
+  return {
+    admins: rows.map((row) => ({
+      ...row,
+      permissions: permByAdmin.get(row.id) ?? []
+    })),
+    total: Number(totalRow[0]?.total ?? 0),
+    limit,
+    offset
+  };
+}
+
+// src/modules/super-admin/services/super-admin.admin.get.ts
+async function getAdminAccount(adminId) {
+  const [row] = await db2.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    statusReason: user.statusReason,
+    isActive: user.isActive,
+    twoFactorEnabled: user.twoFactorEnabled,
+    lastActiveAt: user.lastActiveAt,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt
+  }).from(user).where(eq(user.id, adminId)).limit(1);
+  if (!row)
+    throw new OrderError(404, "Admin account not found.");
+  const roles = row.role ?? [];
+  if (roles.includes("super_admin") || !roles.includes("admin")) {
+    throw new OrderError(404, "Admin account not found.");
+  }
+  const perms = await db2.select({
+    permission: admin_permissions.permission,
+    grantedBy: admin_permissions.grantedBy,
+    createdAt: admin_permissions.createdAt
+  }).from(admin_permissions).where(eq(admin_permissions.adminId, adminId));
+  return {
+    admin: {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      phone: row.phone,
+      accountStatus: row.accountStatus,
+      statusReason: row.statusReason,
+      isActive: row.isActive,
+      twoFactorEnabled: row.twoFactorEnabled,
+      lastActiveAt: row.lastActiveAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      permissions: perms.map((p) => p.permission),
+      permissionDetails: perms
+    }
+  };
+}
+
+// src/modules/super-admin/services/super-admin.admin.update.ts
+async function updateAdminAccount(actorId, adminId, input, headers) {
+  assertNotSelf(actorId, adminId, "edit your own account");
+  if (input.name === undefined && input.phone === undefined) {
+    throw new OrderError(400, "Provide name or phone to update.");
+  }
+  const nextName = input.name !== undefined ? input.name.trim() : undefined;
+  if (nextName !== undefined && !nextName) {
+    throw new OrderError(400, "Admin name cannot be empty.");
+  }
+  const nextPhone = input.phone !== undefined ? input.phone ? input.phone.trim() || null : null : undefined;
+  const meta = readRequestMeta(headers);
+  return db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    const updates = {
+      updatedAt: new Date
+    };
+    if (nextName !== undefined)
+      updates.name = nextName;
+    if (nextPhone !== undefined)
+      updates.phone = nextPhone;
+    const [updated] = await tx.update(user).set(updates).where(eq(user.id, adminId)).returning({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive,
+      updatedAt: user.updatedAt
+    });
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.update",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: {
+        previous: { name: target.name, phone: target.phone },
+        updated: {
+          name: updated?.name ?? target.name,
+          phone: updated?.phone ?? target.phone
+        }
+      },
+      ...meta
+    });
+    return { admin: updated };
+  });
+}
+
+// src/modules/super-admin/services/super-admin.admin.reset-password.ts
+async function sendAdminPasswordReset(actorId, adminId, headers) {
+  assertNotSelf(actorId, adminId, "trigger a password reset for your own account");
+  const meta = readRequestMeta(headers);
+  const target = await db2.transaction(async (tx) => {
+    const locked = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(locked);
+    if (locked.accountStatus !== "active" || !locked.isActive) {
+      throw new OrderError(409, "Reactivate this Admin account before sending a password reset email.");
+    }
+    return locked;
+  });
+  try {
+    await auth.api.requestPasswordReset({
+      body: {
+        email: target.email,
+        redirectTo: `${resolveWebAppBaseUrl()}/reset-password`
+      }
+    });
+  } catch (err) {
+    console.error("Failed to trigger Admin password reset email", err);
+    throw new OrderError(502, "Could not send the password reset email.");
+  }
+  await db2.transaction(async (tx) => {
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.password_reset",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: { email: target.email },
+      ...meta
+    });
+  });
+  return { success: true, email: target.email };
+}
+
+// src/modules/super-admin/services/super-admin.admin.suspend.ts
+async function suspendAdminAccount(actorId, adminId, reason, headers) {
+  assertNotSelf(actorId, adminId, "suspend your own account");
+  const cleanReason = reason?.trim() || "Access revoked by Super Admin.";
+  const meta = readRequestMeta(headers);
+  const updated = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    if (target.accountStatus === "suspended") {
+      throw new OrderError(409, "Admin account is already suspended.");
+    }
+    if (target.accountStatus === "deactivated") {
+      throw new OrderError(409, "Admin account is already deactivated.");
+    }
+    const [row] = await tx.update(user).set({
+      accountStatus: "suspended",
+      isActive: false,
+      suspendedUntil: null,
+      statusReason: cleanReason,
+      updatedAt: new Date
+    }).where(eq(user.id, adminId)).returning({
+      id: user.id,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive,
+      statusReason: user.statusReason
+    });
+    await revokeUserSessions(tx, adminId);
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.suspend",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: { previousStatus: target.accountStatus, reason: cleanReason },
+      ...meta
+    });
+    return row;
+  });
+  forgetUserStatus(adminId);
+  return { admin: updated };
+}
+
+// src/modules/super-admin/services/super-admin.admin.deactivate.ts
+async function deactivateAdminAccount(actorId, adminId, reason, headers) {
+  assertNotSelf(actorId, adminId, "deactivate your own account");
+  const cleanReason = reason?.trim() || "Deactivated by Super Admin.";
+  const meta = readRequestMeta(headers);
+  const updated = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    if (target.accountStatus === "deactivated") {
+      throw new OrderError(409, "Admin account is already deactivated.");
+    }
+    const [row] = await tx.update(user).set({
+      accountStatus: "deactivated",
+      isActive: false,
+      suspendedUntil: null,
+      statusReason: cleanReason,
+      updatedAt: new Date
+    }).where(eq(user.id, adminId)).returning({
+      id: user.id,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive,
+      statusReason: user.statusReason
+    });
+    await revokeUserSessions(tx, adminId);
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.deactivate",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: { previousStatus: target.accountStatus, reason: cleanReason },
+      ...meta
+    });
+    return row;
+  });
+  forgetUserStatus(adminId);
+  return { admin: updated };
+}
+
+// src/modules/super-admin/services/super-admin.admin.reactivate.ts
+async function reactivateAdminAccount(actorId, adminId, reason, headers) {
+  assertNotSelf(actorId, adminId, "reactivate your own account");
+  const meta = readRequestMeta(headers);
+  const updated = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    if (target.accountStatus === "active" && target.isActive) {
+      throw new OrderError(409, "Admin account is already active.");
+    }
+    const [row] = await tx.update(user).set({
+      accountStatus: "active",
+      isActive: true,
+      suspendedUntil: null,
+      statusReason: null,
+      updatedAt: new Date
+    }).where(eq(user.id, adminId)).returning({
+      id: user.id,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive
+    });
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.reactivate",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: { previousStatus: target.accountStatus, reason: reason?.trim() || null },
+      ...meta
+    });
+    return row;
+  });
+  forgetUserStatus(adminId);
+  return { admin: updated };
+}
+
+// src/modules/super-admin/services/super-admin.admin.promote.ts
+async function promoteBuyerToAdmin(actorId, input, headers) {
+  const userId = input.userId?.trim();
+  const email = input.email?.trim().toLowerCase();
+  if (!userId && !email) {
+    throw new OrderError(400, "Provide userId or email of the Buyer to promote.");
+  }
+  const meta = readRequestMeta(headers);
+  const promoted = await db2.transaction(async (tx) => {
+    const [target] = await tx.select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive
+    }).from(user).where(userId ? eq(user.id, userId) : eq(user.email, email)).for("update").limit(1);
+    if (!target)
+      throw new OrderError(404, "Buyer account not found.");
+    assertNotSelf(actorId, target.id, "promote your own account");
+    const roles = target.role ?? [];
+    if (roles.includes("super_admin") || roles.includes("admin")) {
+      throw new OrderError(409, "Account already has an administrator role.");
+    }
+    if (roles.includes("seller")) {
+      throw new OrderError(403, "Sellers cannot be promoted to Admin.");
+    }
+    if (!roles.includes("buyer") || roles.length !== 1) {
+      throw new OrderError(403, "Only standalone Buyer accounts can be promoted to Admin.");
+    }
+    if (target.accountStatus !== "active" || !target.isActive) {
+      throw new OrderError(403, "Only active Buyer accounts can be promoted to Admin.");
+    }
+    const now = new Date;
+    const [activeTrustRestriction] = await tx.select({ id: trust_actions.id }).from(trust_actions).where(and(eq(trust_actions.subjectId, target.id), inArray(trust_actions.actionType, ["blocked", "temporary_restriction"]), isNull2(trust_actions.revokedAt), or(isNull2(trust_actions.endsAt), gt(trust_actions.endsAt, now)))).limit(1);
+    if (activeTrustRestriction) {
+      throw new OrderError(403, "Buyers with an active trust restriction cannot be promoted to Admin.");
+    }
+    await tx.delete(admin_permissions).where(eq(admin_permissions.adminId, target.id));
+    const [updated] = await tx.update(user).set({
+      role: ["admin"],
+      updatedAt: now
+    }).where(eq(user.id, target.id)).returning({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive,
+      updatedAt: user.updatedAt
+    });
+    await revokeUserSessions(tx, target.id);
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.promote",
+      targetType: "admin",
+      targetId: target.id,
+      metadata: { email: target.email, previousRoles: roles },
+      ...meta
+    });
+    return updated;
+  });
+  if (promoted?.id)
+    forgetUserStatus(promoted.id);
+  return { admin: { ...promoted, permissions: [] } };
+}
+
+// src/modules/super-admin/services/super-admin.admin.demote.ts
+async function demoteAdminToBuyer(actorId, adminId, reason, headers) {
+  assertNotSelf(actorId, adminId, "demote your own account");
+  const meta = readRequestMeta(headers);
+  const demoted = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    const clearedPerms = await tx.delete(admin_permissions).where(eq(admin_permissions.adminId, adminId)).returning({ permission: admin_permissions.permission });
+    const reopenFromAdminRevoke = target.accountStatus === "suspended" && target.suspendedUntil === null;
+    const [updated] = await tx.update(user).set({
+      role: ["buyer"],
+      ...reopenFromAdminRevoke ? { accountStatus: "active", isActive: true, statusReason: null } : {},
+      updatedAt: new Date
+    }).where(eq(user.id, adminId)).returning({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      accountStatus: user.accountStatus,
+      isActive: user.isActive
+    });
+    await revokeUserSessions(tx, adminId);
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.demote",
+      targetType: "user",
+      targetId: adminId,
+      metadata: {
+        email: target.email,
+        clearedPermissions: clearedPerms.map((p) => p.permission),
+        reason: reason?.trim() || null
+      },
+      ...meta
+    });
+    return updated;
+  });
+  forgetUserStatus(adminId);
+  return { user: demoted };
+}
+
+// src/modules/super-admin/services/super-admin.buyers.search.ts
+async function searchPromotableBuyers(search, limit = 20) {
+  const trimmed = search?.trim();
+  const filters = [
+    eq(user.accountStatus, "active"),
+    eq(user.isActive, true),
+    sql3`'buyer'::"role" = ANY(${user.role})`,
+    sql3`cardinality(${user.role}) = 1`
+  ];
+  if (trimmed) {
+    const pattern = `%${trimmed}%`;
+    filters.push(or(ilike(user.name, pattern), ilike(user.email, pattern)));
+  }
+  const buyers = await db2.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    createdAt: user.createdAt
+  }).from(user).where(and(...filters)).orderBy(desc(user.createdAt)).limit(limit);
+  return { buyers };
+}
+
+// src/modules/super-admin/index/super-admin.admins.ts
+function superAdminFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var superAdminAdminsRoute = new Elysia().use(sessionAuth).get("/promotable-buyers", async ({ query, status }) => {
+  try {
+    return await searchPromotableBuyers(query.search, query.limit);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not search Buyers");
+  }
+}, { role: ["super_admin"], query: promotableBuyersQuery }).get("/admins", async ({ query, status }) => {
+  try {
+    return await listAdminAccounts(query);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not list Admin accounts");
+  }
+}, { role: ["super_admin"], query: adminListQuery }).post("/admins", async ({ session, request, body, status }) => {
+  try {
+    return status(201, await createAdminAccount(session.userId, body, request.headers));
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not create Admin account");
+  }
+}, { role: ["super_admin"], body: adminCreateBody }).post("/admins/promote", async ({ session, request, body, status }) => {
+  try {
+    return await promoteBuyerToAdmin(session.userId, body, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not promote Buyer to Admin");
+  }
+}, { role: ["super_admin"], body: adminPromoteBody }).get("/admins/:id", async ({ params, status }) => {
+  try {
+    return await getAdminAccount(params.id);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not load Admin account");
+  }
+}, { role: ["super_admin"], params: adminIdParams }).patch("/admins/:id", async ({ session, request, params, body, status }) => {
+  try {
+    return await updateAdminAccount(session.userId, params.id, body, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not update Admin account");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminUpdateBody }).post("/admins/:id/reset-password", async ({ session, request, params, status }) => {
+  try {
+    return await sendAdminPasswordReset(session.userId, params.id, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not send password reset email");
+  }
+}, { role: ["super_admin"], params: adminIdParams }).post("/admins/:id/suspend", async ({ session, request, params, body, status }) => {
+  try {
+    return await suspendAdminAccount(session.userId, params.id, body?.reason, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not suspend Admin account");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminStatusActionBody }).post("/admins/:id/deactivate", async ({ session, request, params, body, status }) => {
+  try {
+    return await deactivateAdminAccount(session.userId, params.id, body?.reason, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not deactivate Admin account");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminStatusActionBody }).post("/admins/:id/reactivate", async ({ session, request, params, body, status }) => {
+  try {
+    return await reactivateAdminAccount(session.userId, params.id, body?.reason, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not reactivate Admin account");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminStatusActionBody }).post("/admins/:id/demote", async ({ session, request, params, body, status }) => {
+  try {
+    return await demoteAdminToBuyer(session.userId, params.id, body?.reason, request.headers);
+  } catch (error) {
+    return superAdminFailure(error, status, "Could not demote Admin account");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminStatusActionBody });
+
+// src/modules/super-admin/model/super-admin.permissions.ts
+var adminPermissionLiteral = t.Union([
+  t.Literal("accreditation.review"),
+  t.Literal("reports.manage"),
+  t.Literal("users.warn"),
+  t.Literal("users.suspend"),
+  t.Literal("users.block")
+]);
+var adminPermissionsBody = t.Object({
+  permissions: t.Array(adminPermissionLiteral, { maxItems: 5 })
+}, { additionalProperties: false });
+
+// src/modules/super-admin/services/super-admin.permissions.grant.ts
+async function grantAdminPermissions(actorId, adminId, permissions, headers) {
+  assertNotSelf(actorId, adminId, "change permissions on your own account");
+  const unique = [...new Set(permissions)];
+  if (!unique.length) {
+    throw new OrderError(400, "Select at least one permission to grant.");
+  }
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    await tx.insert(admin_permissions).values(unique.map((permission) => ({
+      adminId,
+      permission,
+      grantedBy: actorId
+    }))).onConflictDoNothing({
+      target: [admin_permissions.adminId, admin_permissions.permission]
+    });
+    const allRows = await tx.select({ permission: admin_permissions.permission }).from(admin_permissions).where(eq(admin_permissions.adminId, adminId));
+    const current = allRows.map((row) => row.permission);
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.permissions.grant",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: { granted: unique, resultingPermissions: current },
+      ...meta
+    });
+    return current;
+  });
+  forgetUserStatus(adminId);
+  return { adminId, permissions: result };
+}
+
+// src/modules/super-admin/services/super-admin.permissions.replace.ts
+async function replaceAdminPermissions(actorId, adminId, permissions, headers) {
+  assertNotSelf(actorId, adminId, "change permissions on your own account");
+  const unique = [...new Set(permissions)];
+  const meta = readRequestMeta(headers);
+  const result = await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    const beforeRows = await tx.select({ permission: admin_permissions.permission }).from(admin_permissions).where(eq(admin_permissions.adminId, adminId));
+    await tx.delete(admin_permissions).where(eq(admin_permissions.adminId, adminId));
+    if (unique.length > 0) {
+      await tx.insert(admin_permissions).values(unique.map((permission) => ({
+        adminId,
+        permission,
+        grantedBy: actorId
+      })));
+    }
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.permissions.replace",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: {
+        previousPermissions: beforeRows.map((r) => r.permission),
+        permissions: unique
+      },
+      ...meta
+    });
+    return unique;
+  });
+  forgetUserStatus(adminId);
+  return { adminId, permissions: result };
+}
+
+// src/modules/super-admin/services/super-admin.permissions.clear.ts
+async function clearAdminPermissions(actorId, adminId, headers) {
+  assertNotSelf(actorId, adminId, "change permissions on your own account");
+  const meta = readRequestMeta(headers);
+  await db2.transaction(async (tx) => {
+    const target = await lockTargetAccount(tx, adminId);
+    assertTargetIsAdminOnly(target);
+    const cleared = await tx.delete(admin_permissions).where(eq(admin_permissions.adminId, adminId)).returning({ permission: admin_permissions.permission });
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "admin.permissions.clear",
+      targetType: "admin",
+      targetId: adminId,
+      metadata: { clearedPermissions: cleared.map((r) => r.permission) },
+      ...meta
+    });
+  });
+  forgetUserStatus(adminId);
+  return { adminId, permissions: [] };
+}
+
+// src/modules/super-admin/index/super-admin.permissions.ts
+function permFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var superAdminPermissionsRoute = new Elysia().use(sessionAuth).post("/admins/:id/permissions", async ({ session, request, params, body, status }) => {
+  try {
+    return await grantAdminPermissions(session.userId, params.id, body.permissions, request.headers);
+  } catch (error) {
+    return permFailure(error, status, "Could not grant permissions");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminPermissionsBody }).put("/admins/:id/permissions", async ({ session, request, params, body, status }) => {
+  try {
+    return await replaceAdminPermissions(session.userId, params.id, body.permissions, request.headers);
+  } catch (error) {
+    return permFailure(error, status, "Could not replace permissions");
+  }
+}, { role: ["super_admin"], params: adminIdParams, body: adminPermissionsBody }).delete("/admins/:id/permissions", async ({ session, request, params, status }) => {
+  try {
+    return await clearAdminPermissions(session.userId, params.id, request.headers);
+  } catch (error) {
+    return permFailure(error, status, "Could not clear permissions");
+  }
+}, { role: ["super_admin"], params: adminIdParams });
+
+// src/modules/super-admin/model/super-admin.features.ts
+var featureFlagParams = t.Object({
+  key: t.String({ minLength: 1, maxLength: 64 })
+});
+var featureFlagToggleBody = t.Object({
+  enabled: t.Boolean()
+}, { additionalProperties: false });
+
+// src/modules/super-admin/services/super-admin.feature.toggle.ts
+async function toggleSystemFeatureFlag(actorId, key, enabled, headers) {
+  if (!isSupportedFeatureFlag(key)) {
+    throw new OrderError(404, `Unknown feature flag: ${key}.`);
+  }
+  const before = await readFeatureFlag(key);
+  const def = SUPPORTED_FEATURE_FLAGS[key];
+  const now = new Date;
+  const meta = readRequestMeta(headers);
+  await db2.transaction(async (tx) => {
+    await tx.insert(system_feature_flags).values({
+      key,
+      enabled,
+      description: def.description,
+      updatedBy: actorId,
+      updatedAt: now
+    }).onConflictDoUpdate({
+      target: system_feature_flags.key,
+      set: {
+        enabled,
+        updatedBy: actorId,
+        updatedAt: now
+      }
+    });
+    await writeAuditLog(tx, {
+      actorId,
+      actorRole: "super_admin",
+      action: "feature_flag.toggle",
+      targetType: "feature_flag",
+      targetId: key,
+      metadata: {
+        previousEnabled: before.enabled,
+        enabled
+      },
+      ...meta
+    });
+  });
+  forgetFeatureFlag(key);
+  const updated = await readFeatureFlag(key);
+  return { feature: updated };
+}
+
+// src/modules/super-admin/index/super-admin.features.ts
+var superAdminFeaturesRoute = new Elysia().use(sessionAuth).patch("/features/:key", async ({ session, request, params, body, status }) => {
+  try {
+    return await toggleSystemFeatureFlag(session.userId, params.key, body.enabled, request.headers);
+  } catch (error) {
+    if (error instanceof OrderError)
+      return status(error.statusCode, { message: error.message });
+    console.error("Could not toggle feature flag", error);
+    return status(500, { message: "Could not toggle feature flag" });
+  }
+}, { role: ["super_admin"], params: featureFlagParams, body: featureFlagToggleBody });
+
+// src/modules/super-admin/model/super-admin.audit.ts
+var auditLogsQuery = t.Object({
+  actorId: t.Optional(t.String({ maxLength: 120 })),
+  action: t.Optional(t.String({ maxLength: 120 })),
+  targetType: t.Optional(t.Union([
+    t.Literal("admin"),
+    t.Literal("user"),
+    t.Literal("accreditation_application"),
+    t.Literal("report"),
+    t.Literal("feature_flag")
+  ])),
+  targetId: t.Optional(t.String({ maxLength: 120 })),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })),
+  offset: t.Optional(t.Integer({ minimum: 0 }))
+});
+
+// src/modules/super-admin/services/super-admin.audit.list.ts
+async function listSystemAuditLogs(query) {
+  const limit = query.limit ?? 50;
+  const offset = query.offset ?? 0;
+  const filters = [];
+  if (query.actorId?.trim())
+    filters.push(eq(audit_logs.actorId, query.actorId.trim()));
+  if (query.action?.trim())
+    filters.push(ilike(audit_logs.action, `%${query.action.trim()}%`));
+  if (query.targetType)
+    filters.push(eq(audit_logs.targetType, query.targetType));
+  if (query.targetId?.trim())
+    filters.push(eq(audit_logs.targetId, query.targetId.trim()));
+  const whereClause = filters.length ? and(...filters) : undefined;
+  const [rows, totalRow] = await Promise.all([
+    db2.select({
+      id: audit_logs.id,
+      actorId: audit_logs.actorId,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: audit_logs.actorRole,
+      action: audit_logs.action,
+      targetType: audit_logs.targetType,
+      targetId: audit_logs.targetId,
+      metadata: audit_logs.metadata,
+      ipAddress: audit_logs.ipAddress,
+      userAgent: audit_logs.userAgent,
+      createdAt: audit_logs.createdAt
+    }).from(audit_logs).leftJoin(user, eq(audit_logs.actorId, user.id)).where(whereClause).orderBy(desc(audit_logs.createdAt)).limit(limit).offset(offset),
+    db2.select({ total: count() }).from(audit_logs).where(whereClause)
+  ]);
+  return {
+    logs: rows,
+    total: Number(totalRow[0]?.total ?? 0),
+    limit,
+    offset
+  };
+}
+
+// src/modules/super-admin/index/super-admin.audit.ts
+var superAdminAuditRoute = new Elysia().use(sessionAuth).get("/audit-logs", async ({ query, status }) => {
+  try {
+    return await listSystemAuditLogs(query);
+  } catch (error) {
+    console.error("Could not read audit logs", error);
+    return status(500, { message: "Could not read audit logs" });
+  }
+}, { role: ["super_admin"], query: auditLogsQuery });
+
+// src/modules/super-admin/index.ts
+var superAdminRoute = new Elysia({ prefix: "/super-admin" }).use(superAdminAdminsRoute).use(superAdminPermissionsRoute).use(superAdminFeaturesRoute).use(superAdminAuditRoute);
+
+// src/modules/documents/model/documents.ts
+var documentUploadBody = t.Object({
+  file: t.File({ maxSize: "5m" }),
+  purpose: t.Union([
+    t.Literal("accreditation_id"),
+    t.Literal("accreditation_business_permit")
+  ])
+});
+var documentIdParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+
+// src/modules/documents/services/documents.upload.ts
+var allowedTypes2 = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf"
+]);
+var MAX_DOCUMENTS_PER_USER = 15;
+var MIME_ALIASES = {
+  "image/jpeg": "image/jpeg",
+  "image/jpg": "image/jpeg",
+  "image/pjpeg": "image/jpeg",
+  "image/png": "image/png",
+  "image/x-png": "image/png",
+  "image/webp": "image/webp",
+  "application/pdf": "application/pdf",
+  "application/x-pdf": "application/pdf"
+};
+function detectDocumentType(buffer) {
+  if (buffer.length >= 3 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255) {
+    return "image/jpeg";
+  }
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    return "image/png";
+  }
+  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  if (buffer.length >= 4 && buffer.toString("ascii", 0, 4) === "%PDF") {
+    return "application/pdf";
+  }
+  return null;
+}
+async function uploadUserDocument(userId, purpose, file) {
+  if (!file || file.size <= 0 || file.size > 5 * 1024 * 1024) {
+    throw new OrderError(400, "Upload a JPG, PNG, WebP, or PDF file under 5 MB.");
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const detectedType = detectDocumentType(buffer);
+  if (!detectedType) {
+    throw new OrderError(400, "Unsupported format. Upload a JPG, PNG, WebP, or PDF file under 5 MB.");
+  }
+  const rawDeclared = (file.type || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const declaredAlias = MIME_ALIASES[rawDeclared];
+  if (rawDeclared && allowedTypes2.has(declaredAlias) && declaredAlias !== detectedType) {
+    throw new OrderError(400, "The file content does not match its declared file type.");
+  }
+  const [existingTotal] = await db2.select({ value: count() }).from(user_documents).where(eq(user_documents.ownerId, userId));
+  if (Number(existingTotal?.value ?? 0) >= MAX_DOCUMENTS_PER_USER) {
+    throw new OrderError(409, "Maximum uploaded registration documents reached (15).");
+  }
+  const extension = detectedType === "application/pdf" ? "pdf" : detectedType.split("/")[1];
+  const baseName = (file.name || `document.${extension}`).replace(/[^\w.\- ()]/g, "_").slice(0, 120);
+  const safeName = /\.[a-z0-9]+$/i.test(baseName) ? baseName : `${baseName}.${extension}`;
+  const key = `private-documents/${userId}/${crypto.randomUUID()}.${extension}`;
+  await uploadPrivateObject({ buffer, key, contentType: detectedType });
+  const [doc] = await db2.insert(user_documents).values({
+    ownerId: userId,
+    purpose,
+    objectKey: key,
+    fileName: safeName,
+    contentType: detectedType,
+    sizeBytes: file.size
+  }).returning({
+    id: user_documents.id,
+    purpose: user_documents.purpose,
+    fileName: user_documents.fileName,
+    contentType: user_documents.contentType,
+    sizeBytes: user_documents.sizeBytes,
+    createdAt: user_documents.createdAt
+  });
+  return doc;
+}
+
+// src/modules/documents/services/documents.list.ts
+async function listUserDocuments(userId) {
+  const docs = await db2.select({
+    id: user_documents.id,
+    purpose: user_documents.purpose,
+    fileName: user_documents.fileName,
+    contentType: user_documents.contentType,
+    sizeBytes: user_documents.sizeBytes,
+    createdAt: user_documents.createdAt
+  }).from(user_documents).where(eq(user_documents.ownerId, userId)).orderBy(desc(user_documents.createdAt));
+  return { documents: docs };
+}
+
+// src/modules/documents/services/documents.get.ts
+async function getUserDocumentDownload(userId, documentId) {
+  const [doc] = await db2.select().from(user_documents).where(and(eq(user_documents.id, documentId), eq(user_documents.ownerId, userId))).limit(1);
+  if (!doc) {
+    throw new OrderError(404, "Document not found.");
+  }
+  return {
+    id: doc.id,
+    purpose: doc.purpose,
+    fileName: doc.fileName,
+    contentType: doc.contentType,
+    sizeBytes: doc.sizeBytes,
+    createdAt: doc.createdAt,
+    downloadUrl: await createPrivateDownloadUrl(doc.objectKey, 300)
+  };
+}
+
+// src/modules/documents/index/documents.ts
+function documentFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var documentsEndpointRoute = new Elysia().use(sessionAuth).post("/", async ({ session, body, status }) => {
+  try {
+    return status(201, await uploadUserDocument(session.userId, body.purpose, body.file));
+  } catch (error) {
+    return documentFailure(error, status, "Could not upload document");
+  }
+}, {
+  applicantGuard: { roles: ["buyer", "seller"], featureFlag: "accreditation" },
+  body: documentUploadBody
+}).get("/", async ({ session, status }) => {
+  try {
+    return await listUserDocuments(session.userId);
+  } catch (error) {
+    return documentFailure(error, status, "Could not load documents");
+  }
+}, { applicantGuard: { roles: ["buyer", "seller"] } }).get("/:id", async ({ session, params, status }) => {
+  try {
+    return await getUserDocumentDownload(session.userId, params.id);
+  } catch (error) {
+    return documentFailure(error, status, "Could not open document");
+  }
+}, {
+  applicantGuard: { roles: ["buyer", "seller"] },
+  params: documentIdParams
+});
+
+// src/modules/documents/index.ts
+var documentsRoute = new Elysia({ prefix: "/documents" }).use(documentsEndpointRoute);
+
+// src/modules/accreditation/model/accreditation.ts
+var accreditationDocumentInput = t.Object({
+  documentId: t.String({ format: "uuid" }),
+  label: t.Union([
+    t.Literal("government_id"),
+    t.Literal("business_permit"),
+    t.Literal("supporting_id")
+  ])
+});
+var accreditationSubmitBody = t.Object({
+  targetRole: t.Optional(t.Union([t.Literal("buyer"), t.Literal("seller")])),
+  notes: t.Optional(t.String({ maxLength: 1000 })),
+  documents: t.Array(accreditationDocumentInput, { minItems: 1, maxItems: 5 })
+}, { additionalProperties: false });
+var accreditationOtpVerifyBody = t.Object({
+  otp: t.String({ minLength: 6, maxLength: 6 })
+}, { additionalProperties: false });
+
+// src/modules/accreditation/services/accreditation.me.read.ts
+async function readMyAccreditation(userId) {
+  const [account] = await db2.select({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    isActive: user.isActive
+  }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!account)
+    throw new OrderError(404, "Account not found.");
+  const [featureEnabled, applications, myDocuments] = await Promise.all([
+    isFeatureEnabled("accreditation"),
+    db2.select().from(accreditation_applications).where(eq(accreditation_applications.applicantId, userId)).orderBy(desc(accreditation_applications.createdAt)).limit(5),
+    db2.select({
+      id: user_documents.id,
+      purpose: user_documents.purpose,
+      fileName: user_documents.fileName,
+      contentType: user_documents.contentType,
+      sizeBytes: user_documents.sizeBytes,
+      createdAt: user_documents.createdAt
+    }).from(user_documents).where(eq(user_documents.ownerId, userId)).orderBy(desc(user_documents.createdAt))
+  ]);
+  const latest = applications[0] ?? null;
+  let attachedDocuments = [];
+  if (latest) {
+    attachedDocuments = await db2.select({
+      id: accreditation_application_documents.id,
+      documentId: accreditation_application_documents.documentId,
+      label: accreditation_application_documents.label,
+      fileName: user_documents.fileName,
+      contentType: user_documents.contentType,
+      sizeBytes: user_documents.sizeBytes,
+      createdAt: user_documents.createdAt
+    }).from(accreditation_application_documents).innerJoin(user_documents, eq(accreditation_application_documents.documentId, user_documents.id)).where(eq(accreditation_application_documents.applicationId, latest.id));
+  }
+  return {
+    featureEnabled,
+    account: {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      roles: account.role ?? [],
+      accountStatus: account.accountStatus,
+      isActive: account.isActive
+    },
+    latestApplication: latest ? {
+      id: latest.id,
+      targetRole: latest.targetRole,
+      status: latest.status,
+      notes: latest.notes,
+      reviewNote: latest.reviewNote,
+      reviewedAt: latest.reviewedAt,
+      createdAt: latest.createdAt,
+      documents: attachedDocuments
+    } : null,
+    availableDocuments: myDocuments
+  };
+}
+
+// src/modules/accreditation/services/accreditation.submit.ts
+async function submitAccreditationApplication(userId, input) {
+  const hasGovId = input.documents.some((doc) => doc.label === "government_id");
+  if (!hasGovId) {
+    throw new OrderError(400, "Include at least one government_id document in your application.");
+  }
+  const uniqueDocIds = [...new Set(input.documents.map((doc) => doc.documentId))];
+  if (uniqueDocIds.length !== input.documents.length) {
+    throw new OrderError(400, "Duplicate document IDs are not allowed in the same application.");
+  }
+  return db2.transaction(async (tx) => {
+    const [account] = await tx.select({
+      id: user.id,
+      role: user.role,
+      accountStatus: user.accountStatus
+    }).from(user).where(eq(user.id, userId)).for("update").limit(1);
+    if (!account)
+      throw new OrderError(404, "Account not found.");
+    const roles = account.role ?? [];
+    const targetRole = input.targetRole ?? (roles.includes("seller") ? "seller" : "buyer");
+    if (!roles.includes(targetRole)) {
+      throw new OrderError(403, `Your account is not registered as a ${targetRole}.`);
+    }
+    const [existingPending] = await tx.select({ id: accreditation_applications.id }).from(accreditation_applications).where(and(eq(accreditation_applications.applicantId, userId), eq(accreditation_applications.targetRole, targetRole), eq(accreditation_applications.status, "pending"))).limit(1);
+    if (existingPending) {
+      throw new OrderError(409, "You already have a pending accreditation application under review.");
+    }
+    if (account.accountStatus === "active") {
+      const [alreadyApproved] = await tx.select({ id: accreditation_applications.id }).from(accreditation_applications).where(and(eq(accreditation_applications.applicantId, userId), eq(accreditation_applications.targetRole, targetRole), eq(accreditation_applications.status, "approved"))).limit(1);
+      if (alreadyApproved) {
+        throw new OrderError(409, "Your accreditation is already approved.");
+      }
+    }
+    const ownedDocs = await tx.select({ id: user_documents.id }).from(user_documents).where(and(eq(user_documents.ownerId, userId), inArray(user_documents.id, uniqueDocIds)));
+    if (ownedDocs.length !== uniqueDocIds.length) {
+      throw new OrderError(403, "One or more selected documents do not belong to your account.");
+    }
+    const [application] = await tx.insert(accreditation_applications).values({
+      applicantId: userId,
+      targetRole,
+      status: "pending",
+      notes: input.notes?.trim() || null
+    }).returning();
+    if (!application)
+      throw new Error("Could not create accreditation application.");
+    await tx.insert(accreditation_application_documents).values(input.documents.map((doc) => ({
+      applicationId: application.id,
+      documentId: doc.documentId,
+      label: doc.label
+    })));
+    return {
+      application: {
+        id: application.id,
+        targetRole: application.targetRole,
+        status: application.status,
+        notes: application.notes,
+        createdAt: application.createdAt
+      }
+    };
+  });
+}
+
+// src/modules/accreditation/services/accreditation.otp.send.ts
+async function sendAccreditationFallbackOtp(userId) {
+  if (await isFeatureEnabled("accreditation")) {
+    throw new OrderError(409, "Document accreditation is active. Upload your ID documents instead.");
+  }
+  const [account] = await db2.select({ id: user.id, email: user.email, accountStatus: user.accountStatus }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!account)
+    throw new OrderError(404, "Account not found.");
+  if (account.accountStatus === "active") {
+    return { alreadyActive: true, email: account.email };
+  }
+  if (account.accountStatus !== "pending_accreditation") {
+    throw new OrderError(403, "Your account cannot be activated with an email code.");
+  }
+  try {
+    await auth.api.sendVerificationOTP({
+      body: { email: account.email, type: "email-verification" }
+    });
+  } catch {
+    throw new OrderError(502, "Could not send the verification code.");
+  }
+  return { sent: true, email: account.email };
+}
+
+// src/modules/accreditation/services/accreditation.otp.verify.ts
+async function verifyAccreditationFallbackOtp(userId, otp) {
+  if (await isFeatureEnabled("accreditation")) {
+    throw new OrderError(409, "Document accreditation is active. Upload your ID documents instead.");
+  }
+  const [account] = await db2.select({ id: user.id, email: user.email, accountStatus: user.accountStatus }).from(user).where(eq(user.id, userId)).limit(1);
+  if (!account)
+    throw new OrderError(404, "Account not found.");
+  if (account.accountStatus === "active") {
+    return { activated: true, accountStatus: "active" };
+  }
+  if (account.accountStatus !== "pending_accreditation") {
+    throw new OrderError(403, "Your account cannot be activated with an email code.");
+  }
+  try {
+    await auth.api.checkVerificationOTP({
+      body: { email: account.email, type: "email-verification", otp: otp.trim() }
+    });
+  } catch {
+    throw new OrderError(400, "The verification code is invalid or expired.");
+  }
+  await db2.update(user).set({
+    accountStatus: "active",
+    isActive: true,
+    emailVerified: true,
+    statusReason: null,
+    updatedAt: new Date
+  }).where(eq(user.id, userId));
+  forgetUserStatus(userId);
+  return { activated: true, accountStatus: "active" };
+}
+
+// src/modules/accreditation/index/accreditation.ts
+function accreditationFailure(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
+var accreditationApplicantRoute = new Elysia().use(sessionAuth).get("/me", async ({ session, status }) => {
+  try {
+    return await readMyAccreditation(session.userId);
+  } catch (error) {
+    return accreditationFailure(error, status, "Could not load accreditation status");
+  }
+}, { applicantGuard: { roles: ["buyer", "seller"] } }).post("/applications", async ({ session, body, status }) => {
+  try {
+    return status(201, await submitAccreditationApplication(session.userId, body));
+  } catch (error) {
+    return accreditationFailure(error, status, "Could not submit accreditation application");
+  }
+}, {
+  applicantGuard: { roles: ["buyer", "seller"], featureFlag: "accreditation" },
+  body: accreditationSubmitBody
+}).post("/otp/send", async ({ session, status }) => {
+  try {
+    return await sendAccreditationFallbackOtp(session.userId);
+  } catch (error) {
+    return accreditationFailure(error, status, "Could not send verification code");
+  }
+}, { applicantGuard: { roles: ["buyer", "seller"] } }).post("/otp/verify", async ({ session, body, status }) => {
+  try {
+    return await verifyAccreditationFallbackOtp(session.userId, body.otp);
+  } catch (error) {
+    return accreditationFailure(error, status, "Could not verify email code");
+  }
+}, {
+  applicantGuard: { roles: ["buyer", "seller"] },
+  body: accreditationOtpVerifyBody
+});
+
+// src/modules/accreditation/index.ts
+var accreditationRoute = new Elysia({ prefix: "/accreditation" }).use(accreditationApplicantRoute);
 
 // src/utils/route-error.ts
 function routeError(status, error, fallback) {
@@ -186329,33 +191316,216 @@ var marketplaceDealsQuery = t.Object({
   limit: t.Optional(t.Integer({ minimum: 1, maximum: 12 }))
 });
 
-// src/utils/product-rating/index.ts
-async function readProductRatings(productIds) {
-  const ratings = new Map;
-  if (!productIds.length)
-    return ratings;
-  const result = await db2.execute(sql3`
-    select product_id, count(*)::int as count, round(avg(product_rating)::numeric, 1)::text as average
-    from (
-      select distinct ordered_items.product_id, order_reviews.id, order_reviews.product_rating
-      from order_reviews
-      inner join ordered_items on ordered_items.orders_id = order_reviews.order_id
-      where order_reviews.product_rating is not null and order_reviews.ignored_at is null
-        and ordered_items.product_id in (${sql3.join(productIds.map((id) => sql3`${id}::uuid`), sql3`, `)})
-    ) as product_stars
-    group by product_id
-  `);
-  for (const row of result.rows) {
-    ratings.set(row.product_id, { average: row.average, count: Number(row.count) });
+// src/modules/marketplace/services/marketplace.product.cards.ts
+async function hydrateMarketplaceProducts(rows, options) {
+  if (!rows.length)
+    return [];
+  const { evaluatedAt, policyVersion, scores } = options;
+  const productIds = rows.map((row) => row.id);
+  const sellerAvatarSource = new Map;
+  for (const row of rows) {
+    if (!sellerAvatarSource.has(row.sellerId))
+      sellerAvatarSource.set(row.sellerId, row.sellerImage);
   }
-  return ratings;
+  const sellerIds = [...sellerAvatarSource.keys()];
+  const todayKey = manilaDateKey(evaluatedAt);
+  const today = manilaParts(evaluatedAt);
+  const [ratingsByProduct, mediaByProduct, sellerRatingRows, openingRows, dropRows, avatarPairs] = await Promise.all([
+    readProductRatings(productIds),
+    readListingMediaMap(productIds),
+    db2.select({
+      sellerId: order_reviews.sellerId,
+      count: sql3`count(*)::int`,
+      average: sql3`round(avg(${order_reviews.rating})::numeric, 1)::text`
+    }).from(order_reviews).where(and(inArray(order_reviews.sellerId, sellerIds), reviewCounts)).groupBy(order_reviews.sellerId),
+    db2.select({
+      sellerId: seller_opening_hours.sellerId,
+      isClosed: seller_opening_hours.isClosed,
+      opensMinute: seller_opening_hours.opensMinute,
+      closesMinute: seller_opening_hours.closesMinute
+    }).from(seller_opening_hours).where(and(inArray(seller_opening_hours.sellerId, sellerIds), eq(seller_opening_hours.weekday, today.weekday))),
+    db2.select({
+      productId: seller_visibility_boosts.productId,
+      dueAt: sql3`min(${seller_visibility_boosts.followUpDueAt})`
+    }).from(seller_visibility_boosts).where(and(inArray(seller_visibility_boosts.productId, productIds), isNotNull(seller_visibility_boosts.followUpDueAt))).groupBy(seller_visibility_boosts.productId),
+    Promise.all(sellerIds.map(async (sellerId) => [
+      sellerId,
+      await getAvatarDisplayUrl(sellerAvatarSource.get(sellerId) ?? null).catch(() => null)
+    ]))
+  ]);
+  const sellerRatings = new Map(sellerRatingRows.map((row) => [row.sellerId, { average: row.average, count: Number(row.count) }]));
+  const hoursBySeller = new Map(openingRows.map((row) => [row.sellerId, row]));
+  const dropsByProduct = new Map(dropRows.map((row) => [row.productId, row.dueAt]));
+  const avatarsBySeller = new Map(avatarPairs);
+  return Promise.all(rows.map(async (row) => {
+    const media = mediaByProduct.get(row.id) ?? [];
+    const imageUrl = await resolvePrimaryListingImage(media, row.imagUrl, row.sellerId);
+    const mediaCount = media.length > 0 ? media.length : imageUrl ? 1 : 0;
+    const rawScore = scores ? scores.get(row.id) ?? null : row.visibilityScore;
+    const visibilityScore = rawScore === null || rawScore === undefined ? null : Number(rawScore);
+    const rating = ratingsByProduct.get(row.id);
+    const sellerRating = sellerRatings.get(row.sellerId);
+    const todayHours = hoursBySeller.get(row.sellerId);
+    const closedToday = row.sellerClosedDate === todayKey || Boolean(todayHours?.isClosed);
+    const away = isSellerAway(row.sellerLastActiveAt, evaluatedAt) || Boolean(row.awayStartedAt && (!row.awayUntil || row.awayUntil > evaluatedAt));
+    const openNow = closedToday ? false : todayHours ? today.minute >= todayHours.opensMinute && today.minute < todayHours.closesMinute : null;
+    const dropDueAt = Number(row.priceReductionAmount ?? 0) > 0 && row.priceReductionEnabled ? dropsByProduct.get(row.id) ?? null : null;
+    return {
+      id: row.id,
+      productName: row.productName,
+      imageUrl,
+      mediaCount,
+      description: row.description,
+      storageTip: row.storageTip,
+      bestFor: row.bestFor,
+      productPrice: row.productPrice,
+      basePrice: row.basePrice,
+      priceReductionAmount: row.priceReductionAmount,
+      priceReductionEnabled: row.priceReductionEnabled,
+      nextPriceReductionAt: dropDueAt ? new Date(dropDueAt).toISOString() : null,
+      productQty: row.productQty,
+      originalQty: row.originalQty,
+      scalingType: row.scalingType,
+      productType: row.productType,
+      availability: Number(row.productQty ?? 0) > 0 ? "available" : "sold_out",
+      visibilityScore: visibilityScore === null ? null : Number(visibilityScore.toFixed(4)),
+      visibilityPolicyVersion: policyVersion,
+      averageRating: rating?.average ?? null,
+      reviewCount: rating?.count ?? 0,
+      seller: {
+        id: row.sellerId,
+        name: row.sellerName,
+        image: avatarsBySeller.get(row.sellerId) ?? null,
+        shopName: row.shopName,
+        detailAddress: row.detailAddress,
+        pickupInstructions: row.pickupInstructions,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        distanceKm: row.distanceKm === null ? null : Number(row.distanceKm),
+        rating: sellerRating?.average ?? null,
+        reviewCount: sellerRating?.count ?? 0,
+        away,
+        closedToday,
+        openNow
+      }
+    };
+  }));
 }
 
-// src/utils/visibility-ranking/policy.ts
-var baselinePolicyVersion = "visibility-v4";
-function resolveVisibilityPolicy(setting) {
-  return setting?.trim().toLowerCase() === baselinePolicyVersion ? baselinePolicyVersion : ahpTopsisPolicyVersion;
+// src/modules/marketplace/services/marketplace.products.deals.ts
+var dealPriceRatio = 0.7;
+async function listMarketplaceDeals(limit) {
+  const evaluatedAt = new Date;
+  const candidates = await loadEligibleVisibilityCandidates(evaluatedAt);
+  if (!candidates.length)
+    return { products: [], evaluatedAt: evaluatedAt.toISOString() };
+  const ranking = rankVisibilityCandidates(candidates.map((candidate) => ({
+    id: candidate.cycleId,
+    publishedAt: candidate.publishedAt,
+    criteria: candidate.criteria
+  })));
+  const productIdByCycle = new Map(candidates.map((candidate) => [candidate.cycleId, candidate.productId]));
+  const scoreByProduct = new Map(ranking.results.map((result) => [productIdByCycle.get(result.id), result.score]));
+  const orderedProductIds = ranking.results.map((result) => productIdByCycle.get(result.id));
+  const rows = orderedProductIds.length ? await db2.select({
+    id: sellers_product.id,
+    productName: sellers_product.productName,
+    imagUrl: sellers_product.imagUrl,
+    description: sellers_product.description,
+    storageTip: sellers_product.storageTip,
+    bestFor: sellers_product.bestFor,
+    productPrice: sellers_product.productPrice,
+    basePrice: sellers_product.basePrice,
+    priceReductionAmount: sellers_product.priceReductionAmount,
+    priceReductionEnabled: sellers_product.priceReductionEnabled,
+    productQty: sellers_product.productQty,
+    originalQty: sellers_product.originalQty,
+    scalingType: sellers_product.scalingType,
+    productType: sellers_product.productType,
+    sellerId: sellers_profile.userId,
+    sellerName: user.name,
+    sellerImage: user.image,
+    sellerLastActiveAt: user.lastActiveAt,
+    shopName: sellers_profile.shopName,
+    detailAddress: sellers_profile.detailAddress,
+    pickupInstructions: sellers_profile.pickupInstructions,
+    latitude: sellers_profile.latitude,
+    longitude: sellers_profile.longitude,
+    sellerClosedDate: sellers_profile.closedDate,
+    awayStartedAt: sellers_profile.awayStartedAt,
+    awayUntil: sellers_profile.awayUntil,
+    distanceKm: sql3`null`
+  }).from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, and(eq(sellers_profile.userId, sellers_product.userId), eq(sellers_profile.isCurrent, true))).where(inArray(sellers_product.id, orderedProductIds)) : [];
+  const rowsById = new Map(rows.map((row) => [row.id, row]));
+  const deals = orderedProductIds.flatMap((id) => {
+    const row = rowsById.get(id);
+    if (!row || !row.basePrice || Number(row.productPrice) > Number(row.basePrice) * dealPriceRatio)
+      return [];
+    return [row];
+  }).slice(0, limit);
+  const products = await hydrateMarketplaceProducts(deals, {
+    evaluatedAt,
+    policyVersion: ahpTopsisPolicyVersion,
+    scores: scoreByProduct
+  });
+  return { products, evaluatedAt: evaluatedAt.toISOString() };
 }
+
+// src/modules/marketplace/index/marketplace.products.deals.ts
+var marketplaceDealsRoute = new Elysia().get("/products/deals", async ({ query, status }) => {
+  try {
+    return await listMarketplaceDeals(query.limit ?? 8);
+  } catch (error) {
+    console.error(error);
+    return status(500, { message: "Marketplace deals failed" });
+  }
+}, { query: marketplaceDealsQuery });
+
+// src/modules/marketplace/model/marketplace.products.ts
+var marketplaceProductType = t.Union([
+  t.Literal("Leafy Greens"),
+  t.Literal("Root Vegetables"),
+  t.Literal("Bulb Vegetables"),
+  t.Literal("Stem Vegetables"),
+  t.Literal("Flower Vegetables"),
+  t.Literal("Fruit Vegetables"),
+  t.Literal("Pod Vegetables"),
+  t.Literal("Tuber Vegetables"),
+  t.Literal("Seed Vegetables")
+]);
+var marketplaceUnit = t.Union([
+  t.Literal("sack"),
+  t.Literal("kilo"),
+  t.Literal("pile")
+]);
+var marketplaceSortBy = t.Union([
+  t.Literal("recommended"),
+  t.Literal("lowest_price"),
+  t.Literal("newest"),
+  t.Literal("nearest")
+]);
+var marketplaceProductsQuery = t.Object({
+  sellerId: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
+  search: t.Optional(t.String({ maxLength: 120 })),
+  productType: t.Optional(marketplaceProductType),
+  unit: t.Optional(marketplaceUnit),
+  minPrice: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999.99 })),
+  maxPrice: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999.99 })),
+  minQuantity: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999 })),
+  maxQuantity: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999 })),
+  latitude: t.Optional(t.Numeric({ minimum: -90, maximum: 90 })),
+  longitude: t.Optional(t.Numeric({ minimum: -180, maximum: 180 })),
+  radiusKm: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
+  sortBy: t.Optional(marketplaceSortBy),
+  limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 })),
+  cursor: t.Optional(t.String({ maxLength: 300 }))
+});
+var marketplaceProductParams = t.Object({
+  id: t.String({ format: "uuid" })
+});
+var marketplaceSellerParams = t.Object({
+  id: t.String({ minLength: 1, maxLength: 128 })
+});
 
 // src/utils/visibility-score/index.ts
 var clamp2 = (value) => Math.min(1, Math.max(0, value));
@@ -186429,6 +191599,132 @@ function marketplaceVisibilityScoreSql(evaluatedAt, since) {
   end)::numeric, 9)::double precision`;
 }
 
+// src/modules/marketplace/services/marketplace.product.get.ts
+async function getMarketplaceProduct(productId) {
+  const rows = await db2.select({ id: sellers_product.id }).from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).where(and(eq(sellers_product.id, productId), eq(sellers_product.isActive, true), eq(sellers_product.isMarketable, true), marketplaceSellerVisibility(), isNotNull(sellers_product.productPrice), gt(sellers_product.productPrice, "0"), eq(user.isActive, true), eq(user.emailVerified, true), sql3`'seller' = ANY(coalesce(${user.role}, ARRAY[]::"role"[]))`, eq(sellers_profile.isCurrent, true), sql3`length(btrim(${sellers_profile.shopName})) > 0`, sql3`length(btrim(${sellers_profile.detailAddress})) > 0`, sql3`length(btrim(coalesce(${sellers_profile.phoneNumber}, ''))) >= 7`, isNotNull(sellers_profile.latitude), isNotNull(sellers_profile.longitude))).limit(1);
+  if (!rows[0])
+    throw new OrderError(404, "Marketplace product not found");
+  const [detail] = await db2.select().from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).where(eq(sellers_product.id, productId)).limit(1);
+  if (!detail)
+    throw new OrderError(404, "Marketplace product not found");
+  const productRow = detail.sellers_product;
+  const profile = detail.sellers_profile;
+  const evaluatedAt = new Date;
+  const since = new Date(evaluatedAt.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const cycles = await db2.select({
+    id: listing_cycles.id,
+    productId: listing_cycles.productId,
+    vegetableCatalogId: listing_cycles.vegetableCatalogId,
+    scalingType: listing_cycles.scalingType,
+    vegetableKey: listing_cycles.vegetableKey,
+    startedAt: listing_cycles.startedAt
+  }).from(listing_cycles).innerJoin(sellers_product, eq(listing_cycles.productId, sellers_product.id)).where(and(eq(sellers_product.userId, profile.userId), gte(listing_cycles.startedAt, since), lte(listing_cycles.startedAt, evaluatedAt)));
+  const currentCycle = cycles.filter((cycle) => cycle.productId === productId && productRow.publishedAt && cycle.startedAt <= evaluatedAt).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
+  const vegetableCatalogId = currentCycle?.vegetableCatalogId ?? productRow.vegetableCatalogId;
+  const scalingType = currentCycle?.scalingType ?? productRow.scalingType;
+  const vegetableKey = currentCycle?.vegetableKey ?? normalizeVegetableName(productRow.productName);
+  const priorCycles = cycles.filter((cycle) => (vegetableCatalogId !== null ? cycle.vegetableCatalogId === vegetableCatalogId && cycle.scalingType === scalingType : cycle.vegetableCatalogId === null && cycle.scalingType === scalingType && cycle.vegetableKey === vegetableKey) && cycle.startedAt < (productRow.publishedAt ?? evaluatedAt) && cycle.id !== currentCycle?.id).length;
+  const visibility = calculateVisibilityScore({
+    evaluatedAt,
+    publishedAt: productRow.publishedAt,
+    quantity: Number(productRow.productQty),
+    originalQuantity: Number(productRow.originalQty),
+    priorCycles
+  });
+  const [standing, mediaByProduct] = await Promise.all([
+    readTrustStanding(profile.userId),
+    readListingMediaMap([productRow.id])
+  ]);
+  const media = mediaByProduct.get(productRow.id) ?? [];
+  const imageUrl = await resolvePrimaryListingImage(media, productRow.imagUrl, profile.userId);
+  return {
+    id: productRow.id,
+    pickupDisclaimer: PICKUP_DISCLAIMER,
+    productName: productRow.productName,
+    imageUrl,
+    media,
+    description: productRow.description,
+    storageTip: productRow.storageTip,
+    bestFor: productRow.bestFor,
+    productPrice: productRow.productPrice,
+    basePrice: productRow.basePrice,
+    productQty: productRow.productQty,
+    scalingType: productRow.scalingType,
+    productType: productRow.productType,
+    visibilityScore: visibility ? Number(visibility.score.toFixed(4)) : null,
+    visibilityEvaluatedAt: evaluatedAt.toISOString(),
+    availability: Number(productRow.productQty ?? 0) > 0 ? "available" : "sold_out",
+    seller: {
+      id: profile.userId,
+      name: detail.user.name,
+      image: await getAvatarDisplayUrl(detail.user.image),
+      shopName: profile.shopName,
+      detailAddress: profile.detailAddress,
+      pickupInstructions: profile.pickupInstructions,
+      latitude: profile.latitude,
+      longitude: profile.longitude,
+      distanceKm: null,
+      away: isSellerAway(detail.user.lastActiveAt, evaluatedAt),
+      closedToday: profile.closedDate === manilaDateKey(evaluatedAt),
+      trustedSeller: standing.trusted
+    }
+  };
+}
+
+// src/modules/marketplace/services/marketplace.seller.get.ts
+var sellerRole2 = sql3`'seller' = ANY(coalesce(${user.role}, ARRAY[]::"role"[]))`;
+async function getMarketplaceSeller(sellerId) {
+  const [seller] = await db2.select({
+    id: sellers_profile.userId,
+    ownerName: user.name,
+    image: user.image,
+    shopName: sellers_profile.shopName,
+    detailAddress: sellers_profile.detailAddress,
+    pickupInstructions: sellers_profile.pickupInstructions,
+    latitude: sellers_profile.latitude,
+    longitude: sellers_profile.longitude
+  }).from(sellers_profile).innerJoin(user, eq(user.id, sellers_profile.userId)).where(and(eq(sellers_profile.userId, sellerId), marketplaceSellerVisibility(), eq(sellers_profile.isCurrent, true), eq(user.isActive, true), eq(user.emailVerified, true), sellerRole2, sql3`length(btrim(${sellers_profile.shopName})) > 0`, sql3`length(btrim(${sellers_profile.detailAddress})) > 0`, sql3`length(btrim(coalesce(${sellers_profile.phoneNumber}, ''))) >= 7`, isNotNull(sellers_profile.latitude), isNotNull(sellers_profile.longitude))).limit(1);
+  if (!seller)
+    throw new OrderError(404, "Seller storefront not found");
+  const [openingHours, mediaRows, [ratingRow], avatarUrl] = await Promise.all([
+    db2.select({
+      weekday: seller_opening_hours.weekday,
+      isClosed: seller_opening_hours.isClosed,
+      opensMinute: seller_opening_hours.opensMinute,
+      closesMinute: seller_opening_hours.closesMinute
+    }).from(seller_opening_hours).where(eq(seller_opening_hours.sellerId, sellerId)),
+    db2.select().from(seller_media).where(eq(seller_media.sellerId, sellerId)).orderBy(asc(seller_media.sortOrder), asc(seller_media.createdAt)),
+    db2.select({
+      count: sql3`count(*)::int`,
+      average: sql3`round(avg(${order_reviews.rating})::numeric, 1)::text`
+    }).from(order_reviews).where(and(eq(order_reviews.sellerId, sellerId), reviewCounts)),
+    getAvatarDisplayUrl(seller.image)
+  ]);
+  const media = await Promise.all(mediaRows.map(async (row) => ({
+    id: row.id,
+    mediaType: row.mediaType,
+    contentType: row.contentType,
+    sortOrder: row.sortOrder,
+    displayUrl: await createPrivateDownloadUrl(row.objectKey, 3600).catch(() => null)
+  })));
+  return {
+    ...seller,
+    openingHours,
+    media,
+    rating: {
+      average: ratingRow?.average ?? null,
+      count: Number(ratingRow?.count ?? 0)
+    },
+    image: avatarUrl
+  };
+}
+
+// src/utils/visibility-ranking/policy.ts
+var baselinePolicyVersion = "visibility-v4";
+function resolveVisibilityPolicy(setting) {
+  return setting?.trim().toLowerCase() === baselinePolicyVersion ? baselinePolicyVersion : ahpTopsisPolicyVersion;
+}
+
 // src/modules/marketplace/services/marketplace.distance.ts
 function marketplaceDistanceExpression(latitude, longitude) {
   return sql3`6371 * acos(least(1, greatest(-1,
@@ -186486,8 +191782,8 @@ function rankMarketplaceProductsWithAHP(rows, evaluatedAt, cursor) {
   return { orderedRows, scores };
 }
 
-// src/modules/marketplace/services/marketplace.products.list.ts
-var ahpCandidateLimit = 500;
+// src/modules/marketplace/services/marketplace.products.sort.ts
+var uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function encodeCursor(value) {
   return Buffer.from(JSON.stringify({
     evaluatedAt: value.evaluatedAt.toISOString(),
@@ -186501,23 +191797,11 @@ function decodeCursor(cursor) {
     const value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     const evaluatedAt = value.evaluatedAt ? new Date(value.evaluatedAt) : null;
     const publishedAt = value.publishedAt ? new Date(value.publishedAt) : null;
-    if (!evaluatedAt || !publishedAt || Number.isNaN(evaluatedAt.getTime()) || Number.isNaN(publishedAt.getTime()) || evaluatedAt.getTime() > Date.now() + 60000 || evaluatedAt.getTime() < Date.now() - 60 * 60000 || !value.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.id) || value.score !== null && (typeof value.score !== "number" || value.score < 0 || value.score > 1))
+    if (!evaluatedAt || !publishedAt || Number.isNaN(evaluatedAt.getTime()) || Number.isNaN(publishedAt.getTime()) || evaluatedAt.getTime() > Date.now() + 60000 || evaluatedAt.getTime() < Date.now() - 60 * 60000 || !value.id || !uuidRegex.test(value.id) || value.score !== null && (typeof value.score !== "number" || value.score < 0 || value.score > 1))
       throw new Error;
     return { evaluatedAt, publishedAt, score: value.score ?? null, id: value.id };
   } catch {
     throw new OrderError(400, "Invalid marketplace cursor");
-  }
-}
-function validateRanges(query) {
-  if (query.minPrice !== undefined && query.maxPrice !== undefined && query.minPrice > query.maxPrice) {
-    throw new OrderError(400, "Minimum price cannot exceed maximum price");
-  }
-  if (query.minQuantity !== undefined && query.maxQuantity !== undefined && query.minQuantity > query.maxQuantity) {
-    throw new OrderError(400, "Minimum quantity cannot exceed maximum quantity");
-  }
-  const hasLocation = query.latitude !== undefined || query.longitude !== undefined || query.radiusKm !== undefined;
-  if (hasLocation && (query.latitude === undefined || query.longitude === undefined || query.radiusKm === undefined)) {
-    throw new OrderError(400, "Latitude, longitude, and radiusKm are required together");
   }
 }
 function cursorCondition(scoreSql, cursor) {
@@ -186526,42 +191810,81 @@ function cursorCondition(scoreSql, cursor) {
     return sql3`(${scoreSql} is null and ${dateOrder})`;
   return or(sql3`${scoreSql} < ${cursor.score}`, sql3`${scoreSql} is null`, and(sql3`${scoreSql} = ${cursor.score}`, dateOrder));
 }
-function serializeProduct(row, imageUrl, distanceKm, rating, policyVersion, calculatedScore) {
-  const rawScore = calculatedScore === undefined ? row.visibilityScore : calculatedScore;
-  const visibilityScore = rawScore === null ? null : Number(rawScore);
-  return {
-    id: row.id,
-    productName: row.productName,
-    imageUrl,
-    productPrice: row.productPrice,
-    basePrice: row.basePrice,
-    productQty: row.productQty,
-    scalingType: row.scalingType,
-    productType: row.productType,
-    availability: Number(row.productQty ?? 0) > 0 ? "available" : "sold_out",
-    visibilityScore: visibilityScore === null ? null : Number(visibilityScore.toFixed(4)),
-    visibilityPolicyVersion: policyVersion,
-    averageRating: rating.average,
-    reviewCount: rating.count,
-    seller: {
-      id: row.sellerId,
-      name: row.sellerName,
-      shopName: row.shopName,
-      detailAddress: row.detailAddress,
-      pickupInstructions: row.pickupInstructions,
-      latitude: row.latitude,
-      longitude: row.longitude,
-      distanceKm
-    }
-  };
+function encodeSortCursor(value) {
+  return Buffer.from(JSON.stringify({
+    sortBy: value.sortBy,
+    keyVal: value.keyVal,
+    publishedAt: value.publishedAt.toISOString(),
+    id: value.id
+  })).toString("base64url");
+}
+function decodeSortCursor(cursor, expectedSort) {
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    const publishedAt = parsed.publishedAt ? new Date(parsed.publishedAt) : null;
+    if (parsed.sortBy !== expectedSort || !publishedAt || Number.isNaN(publishedAt.getTime()) || !parsed.id || !uuidRegex.test(parsed.id))
+      throw new Error;
+    return { sortBy: expectedSort, keyVal: parsed.keyVal ?? null, publishedAt, id: parsed.id };
+  } catch {
+    throw new OrderError(400, "Invalid marketplace cursor");
+  }
+}
+function sortCursorCondition(cursor, distanceSql) {
+  const dateOrder = or(sql3`${sellers_product.publishedAt} < ${cursor.publishedAt}`, and(eq(sellers_product.publishedAt, cursor.publishedAt), sql3`${sellers_product.id} < ${cursor.id}`));
+  if (cursor.sortBy === "newest")
+    return dateOrder;
+  if (cursor.sortBy === "lowest_price") {
+    const price = String(cursor.keyVal ?? "0");
+    return or(sql3`${sellers_product.productPrice} > ${price}::numeric`, and(sql3`${sellers_product.productPrice} = ${price}::numeric`, dateOrder));
+  }
+  if (cursor.sortBy === "nearest" && distanceSql) {
+    if (cursor.keyVal === null)
+      return sql3`(${distanceSql} is null and ${dateOrder})`;
+    const dist = Number(cursor.keyVal);
+    return or(sql3`${distanceSql} > ${dist}`, sql3`${distanceSql} is null`, and(sql3`${distanceSql} = ${dist}`, dateOrder));
+  }
+  return;
+}
+function sortOrderBy(sortBy, distanceSql) {
+  if (sortBy === "lowest_price") {
+    return [asc(sellers_product.productPrice), desc(sellers_product.publishedAt), desc(sellers_product.id)];
+  }
+  if (sortBy === "nearest" && distanceSql) {
+    return [sql3`${distanceSql} asc nulls last`, desc(sellers_product.publishedAt), desc(sellers_product.id)];
+  }
+  return [desc(sellers_product.publishedAt), desc(sellers_product.id)];
+}
+
+// src/modules/marketplace/services/marketplace.products.list.ts
+var ahpCandidateLimit = 500;
+function validateRanges(query) {
+  if (query.minPrice !== undefined && query.maxPrice !== undefined && query.minPrice > query.maxPrice) {
+    throw new OrderError(400, "Minimum price cannot exceed maximum price");
+  }
+  if (query.minQuantity !== undefined && query.maxQuantity !== undefined && query.minQuantity > query.maxQuantity) {
+    throw new OrderError(400, "Minimum quantity cannot exceed maximum quantity");
+  }
+  const hasLocation = query.latitude !== undefined || query.longitude !== undefined;
+  if (hasLocation && (query.latitude === undefined || query.longitude === undefined)) {
+    throw new OrderError(400, "Latitude and longitude are required together");
+  }
+  if (query.radiusKm !== undefined && !hasLocation) {
+    throw new OrderError(400, "Latitude, longitude, and radiusKm are required together");
+  }
+  if (query.sortBy === "nearest" && !hasLocation) {
+    throw new OrderError(400, "Latitude and longitude are required for nearest sorting");
+  }
 }
 async function listMarketplaceProducts(query) {
   validateRanges(query);
-  const cursor = query.cursor ? decodeCursor(query.cursor) : null;
+  const sortBy = query.sortBy ?? "recommended";
+  const isCustomSort = sortBy !== "recommended";
+  const cursor = !isCustomSort && query.cursor ? decodeCursor(query.cursor) : null;
+  const sortCursor = isCustomSort && query.cursor ? decodeSortCursor(query.cursor, sortBy) : null;
   const evaluatedAt = cursor?.evaluatedAt ?? new Date;
   const since = new Date(evaluatedAt.getTime() - 30 * 24 * 60 * 60 * 1000);
   const policyVersion = resolveVisibilityPolicy(process.env.VISIBILITY_POLICY);
-  const useAHP = policyVersion === ahpTopsisPolicyVersion;
+  const useAHP = !isCustomSort && policyVersion === ahpTopsisPolicyVersion;
   const visibilityScore = marketplaceVisibilityScoreSql(evaluatedAt, since);
   const conditions = [
     eq(sellers_product.isActive, true),
@@ -186597,13 +191920,23 @@ async function listMarketplaceProducts(query) {
     conditions.push(lte(distanceKm, query.radiusKm));
   if (cursor && !useAHP)
     conditions.push(cursorCondition(visibilityScore, cursor));
+  if (sortCursor) {
+    const cond = sortCursorCondition(sortCursor, distanceKm);
+    if (cond)
+      conditions.push(cond);
+  }
   const limit = query.limit ?? 20;
   const rows = await db2.select({
     id: sellers_product.id,
     productName: sellers_product.productName,
     imagUrl: sellers_product.imagUrl,
+    description: sellers_product.description,
+    storageTip: sellers_product.storageTip,
+    bestFor: sellers_product.bestFor,
     productPrice: sellers_product.productPrice,
     basePrice: sellers_product.basePrice,
+    priceReductionAmount: sellers_product.priceReductionAmount,
+    priceReductionEnabled: sellers_product.priceReductionEnabled,
     productQty: sellers_product.productQty,
     originalQty: sellers_product.originalQty,
     scalingType: sellers_product.scalingType,
@@ -186616,211 +191949,44 @@ async function listMarketplaceProducts(query) {
     ), 2.5)` : sql3`2.5`,
     sellerId: sellers_profile.userId,
     sellerName: user.name,
+    sellerImage: user.image,
+    sellerLastActiveAt: user.lastActiveAt,
     shopName: sellers_profile.shopName,
     detailAddress: sellers_profile.detailAddress,
     pickupInstructions: sellers_profile.pickupInstructions,
     latitude: sellers_profile.latitude,
     longitude: sellers_profile.longitude,
+    sellerClosedDate: sellers_profile.closedDate,
+    awayStartedAt: sellers_profile.awayStartedAt,
+    awayUntil: sellers_profile.awayUntil,
     distanceKm: distanceKm ?? sql3`null`
-  }).from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).leftJoin(vegetable_catalog, eq(vegetable_catalog.id, sellers_product.vegetableCatalogId)).where(and(...conditions)).orderBy(...useAHP ? [desc(sellers_product.publishedAt), desc(sellers_product.id)] : [sql3`${visibilityScore} desc nulls last`, desc(sellers_product.publishedAt), desc(sellers_product.id)]).limit(useAHP ? ahpCandidateLimit : limit + 1);
+  }).from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).leftJoin(vegetable_catalog, eq(vegetable_catalog.id, sellers_product.vegetableCatalogId)).where(and(...conditions)).orderBy(...isCustomSort ? sortOrderBy(sortBy, distanceKm) : useAHP ? [desc(sellers_product.publishedAt), desc(sellers_product.id)] : [sql3`${visibilityScore} desc nulls last`, desc(sellers_product.publishedAt), desc(sellers_product.id)]).limit(useAHP ? ahpCandidateLimit : limit + 1);
+  const rowsById = new Map(rows.map((row) => [row.id, row]));
   const ahpRanking = useAHP ? rankMarketplaceProductsWithAHP(rows, evaluatedAt, cursor) : null;
-  const orderedRows = ahpRanking?.orderedRows ?? rows;
+  const orderedRows = ahpRanking ? ahpRanking.orderedRows.map((row) => rowsById.get(row.id)) : rows;
   const ahpScores = ahpRanking?.scores ?? new Map;
   const page = orderedRows.slice(0, limit);
-  const ratingsByProduct = await readProductRatings(page.map((row) => row.id));
-  const products = await Promise.all(page.map(async (row) => serializeProduct(row, await getProductImageDisplayUrl(row.imagUrl, row.sellerId), row.distanceKm === null ? null : Number(row.distanceKm), { average: ratingsByProduct.get(row.id)?.average ?? null, count: ratingsByProduct.get(row.id)?.count ?? 0 }, policyVersion, useAHP ? ahpScores.get(row.id) ?? null : undefined)));
-  const last = page[page.length - 1];
-  return {
-    products,
-    nextCursor: orderedRows.length > page.length && last && last.publishedAt ? encodeCursor({ evaluatedAt, id: last.id, score: useAHP ? ahpScores.get(last.id) ?? null : last.visibilityScore, publishedAt: last.publishedAt }) : null,
-    evaluatedAt: evaluatedAt.toISOString()
-  };
-}
-
-// src/modules/marketplace/services/marketplace.products.deals.ts
-var dealPriceRatio = 0.7;
-async function listMarketplaceDeals(limit) {
-  const evaluatedAt = new Date;
-  const candidates = await loadEligibleVisibilityCandidates(evaluatedAt);
-  if (!candidates.length)
-    return { products: [], evaluatedAt: evaluatedAt.toISOString() };
-  const ranking = rankVisibilityCandidates(candidates.map((candidate) => ({
-    id: candidate.cycleId,
-    publishedAt: candidate.publishedAt,
-    criteria: candidate.criteria
-  })));
-  const productIdByCycle = new Map(candidates.map((candidate) => [candidate.cycleId, candidate.productId]));
-  const scoreByProduct = new Map(ranking.results.map((result) => [productIdByCycle.get(result.id), result.score]));
-  const orderedProductIds = ranking.results.map((result) => productIdByCycle.get(result.id));
-  const rows = orderedProductIds.length ? await db2.select({
-    id: sellers_product.id,
-    productName: sellers_product.productName,
-    imagUrl: sellers_product.imagUrl,
-    productPrice: sellers_product.productPrice,
-    basePrice: sellers_product.basePrice,
-    productQty: sellers_product.productQty,
-    scalingType: sellers_product.scalingType,
-    productType: sellers_product.productType,
-    sellerId: sellers_profile.userId,
-    sellerName: user.name,
-    shopName: sellers_profile.shopName,
-    detailAddress: sellers_profile.detailAddress,
-    pickupInstructions: sellers_profile.pickupInstructions,
-    latitude: sellers_profile.latitude,
-    longitude: sellers_profile.longitude
-  }).from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, and(eq(sellers_profile.userId, sellers_product.userId), eq(sellers_profile.isCurrent, true))).where(inArray(sellers_product.id, orderedProductIds)) : [];
-  const rowsById = new Map(rows.map((row) => [row.id, row]));
-  const deals = orderedProductIds.flatMap((id) => {
-    const row = rowsById.get(id);
-    if (!row || !row.basePrice || Number(row.productPrice) > Number(row.basePrice) * dealPriceRatio)
-      return [];
-    return [row];
-  }).slice(0, limit);
-  const ratingsByProduct = await readProductRatings(deals.map((row) => row.id));
-  const products = await Promise.all(deals.map(async (row) => {
-    const rating = ratingsByProduct.get(row.id);
-    return serializeProduct(row, await getProductImageDisplayUrl(row.imagUrl, row.sellerId), null, { average: rating?.average ?? null, count: rating?.count ?? 0 }, ahpTopsisPolicyVersion, scoreByProduct.get(row.id) ?? null);
-  }));
-  return { products, evaluatedAt: evaluatedAt.toISOString() };
-}
-
-// src/modules/marketplace/index/marketplace.products.deals.ts
-var marketplaceDealsRoute = new Elysia().get("/products/deals", async ({ query, status }) => {
-  try {
-    return await listMarketplaceDeals(query.limit ?? 8);
-  } catch (error) {
-    console.error(error);
-    return status(500, { message: "Marketplace deals failed" });
-  }
-}, { query: marketplaceDealsQuery });
-
-// src/modules/marketplace/model/marketplace.products.ts
-var marketplaceProductType = t.Union([
-  t.Literal("Leafy Greens"),
-  t.Literal("Root Vegetables"),
-  t.Literal("Bulb Vegetables"),
-  t.Literal("Stem Vegetables"),
-  t.Literal("Flower Vegetables"),
-  t.Literal("Fruit Vegetables"),
-  t.Literal("Pod Vegetables"),
-  t.Literal("Tuber Vegetables"),
-  t.Literal("Seed Vegetables")
-]);
-var marketplaceUnit = t.Union([
-  t.Literal("sack"),
-  t.Literal("kilo"),
-  t.Literal("pile")
-]);
-var marketplaceProductsQuery = t.Object({
-  sellerId: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
-  search: t.Optional(t.String({ maxLength: 120 })),
-  productType: t.Optional(marketplaceProductType),
-  unit: t.Optional(marketplaceUnit),
-  minPrice: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999.99 })),
-  maxPrice: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999.99 })),
-  minQuantity: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999 })),
-  maxQuantity: t.Optional(t.Numeric({ minimum: 0, maximum: 99999999 })),
-  latitude: t.Optional(t.Numeric({ minimum: -90, maximum: 90 })),
-  longitude: t.Optional(t.Numeric({ minimum: -180, maximum: 180 })),
-  radiusKm: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
-  limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 })),
-  cursor: t.Optional(t.String({ maxLength: 300 }))
-});
-var marketplaceProductParams = t.Object({
-  id: t.String({ format: "uuid" })
-});
-var marketplaceSellerParams = t.Object({
-  id: t.String({ minLength: 1, maxLength: 128 })
-});
-
-// src/modules/marketplace/services/marketplace.product.get.ts
-async function getMarketplaceProduct(productId) {
-  const rows = await db2.select({ id: sellers_product.id }).from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).where(and(eq(sellers_product.id, productId), eq(sellers_product.isActive, true), eq(sellers_product.isMarketable, true), marketplaceSellerVisibility(), isNotNull(sellers_product.productPrice), gt(sellers_product.productPrice, "0"), eq(user.isActive, true), eq(user.emailVerified, true), sql3`'seller' = ANY(coalesce(${user.role}, ARRAY[]::"role"[]))`, eq(sellers_profile.isCurrent, true), sql3`length(btrim(${sellers_profile.shopName})) > 0`, sql3`length(btrim(${sellers_profile.detailAddress})) > 0`, sql3`length(btrim(coalesce(${sellers_profile.phoneNumber}, ''))) >= 7`, isNotNull(sellers_profile.latitude), isNotNull(sellers_profile.longitude))).limit(1);
-  if (!rows[0])
-    throw new OrderError(404, "Marketplace product not found");
-  const [detail] = await db2.select().from(sellers_product).innerJoin(user, eq(user.id, sellers_product.userId)).innerJoin(sellers_profile, eq(sellers_profile.userId, sellers_product.userId)).where(eq(sellers_product.id, productId)).limit(1);
-  if (!detail)
-    throw new OrderError(404, "Marketplace product not found");
-  const productRow = detail.sellers_product;
-  const profile = detail.sellers_profile;
-  const evaluatedAt = new Date;
-  const since = new Date(evaluatedAt.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const cycles = await db2.select({
-    id: listing_cycles.id,
-    productId: listing_cycles.productId,
-    vegetableCatalogId: listing_cycles.vegetableCatalogId,
-    scalingType: listing_cycles.scalingType,
-    vegetableKey: listing_cycles.vegetableKey,
-    startedAt: listing_cycles.startedAt
-  }).from(listing_cycles).innerJoin(sellers_product, eq(listing_cycles.productId, sellers_product.id)).where(and(eq(sellers_product.userId, profile.userId), gte(listing_cycles.startedAt, since), lte(listing_cycles.startedAt, evaluatedAt)));
-  const currentCycle = cycles.filter((cycle) => cycle.productId === productId && productRow.publishedAt && cycle.startedAt <= evaluatedAt).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
-  const vegetableCatalogId = currentCycle?.vegetableCatalogId ?? productRow.vegetableCatalogId;
-  const scalingType = currentCycle?.scalingType ?? productRow.scalingType;
-  const vegetableKey = currentCycle?.vegetableKey ?? normalizeVegetableName(productRow.productName);
-  const priorCycles = cycles.filter((cycle) => (vegetableCatalogId !== null ? cycle.vegetableCatalogId === vegetableCatalogId && cycle.scalingType === scalingType : cycle.vegetableCatalogId === null && cycle.scalingType === scalingType && cycle.vegetableKey === vegetableKey) && cycle.startedAt < (productRow.publishedAt ?? evaluatedAt) && cycle.id !== currentCycle?.id).length;
-  const visibility = calculateVisibilityScore({
+  const products = await hydrateMarketplaceProducts(page, {
     evaluatedAt,
-    publishedAt: productRow.publishedAt,
-    quantity: Number(productRow.productQty),
-    originalQuantity: Number(productRow.originalQty),
-    priorCycles
+    policyVersion,
+    scores: useAHP ? ahpScores : undefined
   });
-  const standing = await readTrustStanding(profile.userId);
-  return {
-    id: productRow.id,
-    pickupDisclaimer: PICKUP_DISCLAIMER,
-    productName: productRow.productName,
-    imageUrl: await getProductImageDisplayUrl(productRow.imagUrl, profile.userId),
-    productPrice: productRow.productPrice,
-    basePrice: productRow.basePrice,
-    productQty: productRow.productQty,
-    scalingType: productRow.scalingType,
-    productType: productRow.productType,
-    visibilityScore: visibility ? Number(visibility.score.toFixed(4)) : null,
-    visibilityEvaluatedAt: evaluatedAt.toISOString(),
-    availability: Number(productRow.productQty ?? 0) > 0 ? "available" : "sold_out",
-    seller: {
-      id: profile.userId,
-      name: detail.user.name,
-      image: await getAvatarDisplayUrl(detail.user.image),
-      shopName: profile.shopName,
-      detailAddress: profile.detailAddress,
-      pickupInstructions: profile.pickupInstructions,
-      latitude: profile.latitude,
-      longitude: profile.longitude,
-      distanceKm: null,
-      away: isSellerAway(detail.user.lastActiveAt, evaluatedAt),
-      closedToday: profile.closedDate === manilaDateKey(evaluatedAt),
-      trustedSeller: standing.trusted
+  const last = page[page.length - 1];
+  let nextCursor = null;
+  if (orderedRows.length > page.length && last && last.publishedAt) {
+    if (isCustomSort) {
+      const keyVal = sortBy === "lowest_price" ? last.productPrice ? String(last.productPrice) : null : sortBy === "nearest" ? last.distanceKm === null ? null : Number(last.distanceKm) : null;
+      nextCursor = encodeSortCursor({ sortBy, keyVal, publishedAt: last.publishedAt, id: last.id });
+    } else {
+      nextCursor = encodeCursor({
+        evaluatedAt,
+        id: last.id,
+        score: useAHP ? ahpScores.get(last.id) ?? null : last.visibilityScore,
+        publishedAt: last.publishedAt
+      });
     }
-  };
-}
-
-// src/modules/marketplace/services/marketplace.seller.get.ts
-var sellerRole2 = sql3`'seller' = ANY(coalesce(${user.role}, ARRAY[]::"role"[]))`;
-async function getMarketplaceSeller(sellerId) {
-  const [seller] = await db2.select({
-    id: sellers_profile.userId,
-    image: user.image,
-    shopName: sellers_profile.shopName,
-    detailAddress: sellers_profile.detailAddress,
-    pickupInstructions: sellers_profile.pickupInstructions,
-    latitude: sellers_profile.latitude,
-    longitude: sellers_profile.longitude
-  }).from(sellers_profile).innerJoin(user, eq(user.id, sellers_profile.userId)).where(and(eq(sellers_profile.userId, sellerId), marketplaceSellerVisibility(), eq(sellers_profile.isCurrent, true), eq(user.isActive, true), eq(user.emailVerified, true), sellerRole2, sql3`length(btrim(${sellers_profile.shopName})) > 0`, sql3`length(btrim(${sellers_profile.detailAddress})) > 0`, sql3`length(btrim(coalesce(${sellers_profile.phoneNumber}, ''))) >= 7`, isNotNull(sellers_profile.latitude), isNotNull(sellers_profile.longitude))).limit(1);
-  if (!seller)
-    throw new OrderError(404, "Seller storefront not found");
-  const openingHours = await db2.select({
-    weekday: seller_opening_hours.weekday,
-    isClosed: seller_opening_hours.isClosed,
-    opensMinute: seller_opening_hours.opensMinute,
-    closesMinute: seller_opening_hours.closesMinute
-  }).from(seller_opening_hours).where(eq(seller_opening_hours.sellerId, sellerId));
-  return {
-    ...seller,
-    openingHours,
-    image: await getAvatarDisplayUrl(seller.image)
-  };
+  }
+  return { products, nextCursor, evaluatedAt: evaluatedAt.toISOString() };
 }
 
 // src/modules/marketplace/services/marketplace.product.reviews.list.ts
@@ -186828,48 +191994,92 @@ async function listMarketplaceProductReviews(productId) {
   const [product] = await db2.select({ id: sellers_product.id }).from(sellers_product).where(eq(sellers_product.id, productId)).limit(1);
   if (!product)
     throw new OrderError(404, "Marketplace product not found");
-  const hasProduct = and(isNotNull(order_reviews.productRating), sql3`exists (select 1 from ordered_items where ordered_items.orders_id = ${order_reviews.orderId} and ordered_items.product_id = ${productId})`);
-  const stars = (value) => sql3`count(case when ${order_reviews.productRating} = ${value} then 1 end)::int`;
-  const [summary] = await db2.select({
-    count: sql3`count(*)::int`,
-    average: sql3`round(avg(${order_reviews.productRating})::numeric, 1)::text`,
-    star5: stars(5),
-    star4: stars(4),
-    star3: stars(3),
-    star2: stars(2),
-    star1: stars(1)
-  }).from(order_reviews).where(hasProduct);
-  const rows = await db2.select({
-    id: order_reviews.id,
-    rating: order_reviews.productRating,
-    review: order_reviews.review,
-    photoKey: order_reviews.photoKey,
-    sellerResponse: order_reviews.sellerResponse,
-    createdAt: order_reviews.createdAt,
-    buyerName: user.name
-  }).from(order_reviews).leftJoin(user, eq(user.id, order_reviews.buyerId)).where(hasProduct).orderBy(desc(order_reviews.createdAt)).limit(10);
-  const photoUrls = await Promise.all(rows.map((row) => reviewPhotoUrl(row.photoKey)));
-  const reviews = rows.map((row, index) => ({
-    id: row.id,
-    rating: row.rating,
-    review: row.review,
-    photoUrl: photoUrls[index] ?? null,
-    sellerResponse: row.sellerResponse,
-    createdAt: row.createdAt.toISOString(),
-    buyerName: formatReviewBuyerName(row.buyerName)
-  }));
+  const [summaryResult, itemRows, legacyRows] = await Promise.all([
+    db2.execute(sql3`
+      select
+        count(*)::int as count,
+        round(avg(rating)::numeric, 1)::text as average,
+        count(case when rating = 5 then 1 end)::int as star5,
+        count(case when rating = 4 then 1 end)::int as star4,
+        count(case when rating = 3 then 1 end)::int as star3,
+        count(case when rating = 2 then 1 end)::int as star2,
+        count(case when rating = 1 then 1 end)::int as star1
+      from (
+        select rating
+        from product_reviews
+        where ignored_at is null and product_id = ${productId}::uuid
+        union all
+        select order_reviews.product_rating as rating
+        from order_reviews
+        where order_reviews.product_rating is not null and order_reviews.ignored_at is null
+          and exists (select 1 from ordered_items where ordered_items.orders_id = order_reviews.order_id and ordered_items.product_id = ${productId}::uuid)
+          and not exists (select 1 from product_reviews pr where pr.order_id = order_reviews.order_id and pr.product_id = ${productId}::uuid)
+      ) as all_reviews
+    `),
+    db2.select({
+      id: product_reviews.id,
+      rating: product_reviews.rating,
+      review: product_reviews.review,
+      sellerResponse: product_reviews.sellerResponse,
+      createdAt: product_reviews.createdAt,
+      buyerName: user.name
+    }).from(product_reviews).leftJoin(user, eq(user.id, product_reviews.buyerId)).where(and(eq(product_reviews.productId, productId), isNull2(product_reviews.ignoredAt))).orderBy(desc(product_reviews.createdAt)).limit(20),
+    db2.select({
+      id: order_reviews.id,
+      rating: order_reviews.productRating,
+      review: order_reviews.review,
+      photoKey: order_reviews.photoKey,
+      sellerResponse: order_reviews.sellerResponse,
+      createdAt: order_reviews.createdAt,
+      buyerName: user.name
+    }).from(order_reviews).leftJoin(user, eq(user.id, order_reviews.buyerId)).where(and(isNotNull(order_reviews.productRating), isNull2(order_reviews.ignoredAt), sql3`exists (select 1 from ordered_items where ordered_items.orders_id = ${order_reviews.orderId} and ordered_items.product_id = ${productId})`, sql3`not exists (select 1 from product_reviews pr where pr.order_id = ${order_reviews.orderId} and pr.product_id = ${productId})`)).orderBy(desc(order_reviews.createdAt)).limit(10)
+  ]);
+  const [itemPhotosMap, legacyPhotoUrls] = await Promise.all([
+    readProductReviewPhotosMap(itemRows.map((r) => r.id)),
+    Promise.all(legacyRows.map((r) => reviewPhotoUrl(r.photoKey)))
+  ]);
+  const combined = [
+    ...itemRows.map((row) => {
+      const photos = itemPhotosMap.get(row.id) ?? [];
+      const photoUrls = photos.map((p) => p.url);
+      return {
+        id: row.id,
+        rating: row.rating,
+        review: row.review,
+        photoUrl: photoUrls[0] ?? null,
+        photoUrls,
+        sellerResponse: row.sellerResponse,
+        createdAt: row.createdAt,
+        buyerName: formatReviewBuyerName(row.buyerName)
+      };
+    }),
+    ...legacyRows.map((row, index) => {
+      const url = legacyPhotoUrls[index] ?? null;
+      return {
+        id: row.id,
+        rating: row.rating,
+        review: row.review,
+        photoUrl: url,
+        photoUrls: url ? [url] : [],
+        sellerResponse: row.sellerResponse,
+        createdAt: row.createdAt,
+        buyerName: formatReviewBuyerName(row.buyerName)
+      };
+    })
+  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 20);
+  const summary = summaryResult.rows[0];
   return {
     productId,
-    count: summary?.count ?? 0,
+    count: Number(summary?.count ?? 0),
     average: summary?.average ?? null,
     breakdown: {
-      5: summary?.star5 ?? 0,
-      4: summary?.star4 ?? 0,
-      3: summary?.star3 ?? 0,
-      2: summary?.star2 ?? 0,
-      1: summary?.star1 ?? 0
+      5: Number(summary?.star5 ?? 0),
+      4: Number(summary?.star4 ?? 0),
+      3: Number(summary?.star3 ?? 0),
+      2: Number(summary?.star2 ?? 0),
+      1: Number(summary?.star1 ?? 0)
     },
-    reviews
+    reviews: combined.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))
   };
 }
 
@@ -186970,7 +192180,11 @@ async function listMarketplaceSellersMap(query) {
     ...conditions,
     ...locationConditions,
     isNotNull(sellers_profile.latitude),
-    isNotNull(sellers_profile.longitude)
+    isNotNull(sellers_profile.longitude),
+    gte(sellers_profile.latitude, DAVAO_CITY_BOUNDS.minLat),
+    lte(sellers_profile.latitude, DAVAO_CITY_BOUNDS.maxLat),
+    gte(sellers_profile.longitude, DAVAO_CITY_BOUNDS.minLng),
+    lte(sellers_profile.longitude, DAVAO_CITY_BOUNDS.maxLng)
   ];
   const sellerRatings = db2.select({
     sellerId: order_reviews.sellerId,
@@ -187124,7 +192338,17 @@ var stakeholderSummaryRoute = new Elysia().get("/summary", async ({ status }) =>
 var stakeholderRoute = new Elysia({ prefix: "/stakeholder" }).use(stakeholderSummaryRoute);
 
 // src/modules/integrations/services/integrations.social-product-image.ts
-async function getPublicSocialProductImage(productId) {
+function resolveMediaContentType(mediaType, rawType, key) {
+  const cleaned = (rawType || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (mediaType === "video") {
+    if (cleaned === "video/quicktime" || cleaned === "video/x-m4v" || /\.(mov|m4v)(\?|$)/i.test(key)) {
+      return "video/mp4";
+    }
+    return cleaned || "video/mp4";
+  }
+  return cleaned || "image/jpeg";
+}
+async function getPublicSocialProductImage(productId, mediaId) {
   const [product] = await db2.select({
     id: sellers_product.id,
     sellerId: sellers_product.userId,
@@ -187134,43 +192358,68 @@ async function getPublicSocialProductImage(productId) {
     quantity: sellers_product.productQty,
     price: sellers_product.productPrice
   }).from(sellers_product).where(eq(sellers_product.id, productId)).limit(1);
-  if (!product?.imageUrl)
-    throw new OrderError(404, "Product photo not found");
-  if (!product.isActive || !product.isMarketable || Number(product.quantity ?? 0) <= 0 || Number(product.price ?? 0) <= 0) {
-    throw new OrderError(404, "Product photo not found");
+  if (!product || !product.isActive || !product.isMarketable || Number(product.quantity ?? 0) <= 0 || Number(product.price ?? 0) <= 0) {
+    throw new OrderError(404, "Product media not found");
   }
-  try {
-    validateProductImageReference(product.imageUrl, product.sellerId);
-  } catch {
-    throw new OrderError(404, "Product photo not found");
-  }
-  const url = new URL(product.imageUrl);
   const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
   const region = process.env.AWS_REGION || "ap-southeast-1";
-  if (!bucket || url.hostname !== `${bucket}.s3.${region}.amazonaws.com`) {
-    throw new OrderError(404, "Product photo is not hosted on Agrivive storage");
+  if (!bucket)
+    throw new OrderError(404, "Product media storage not configured");
+  let objectKey = null;
+  let contentType = "image/jpeg";
+  if (mediaId) {
+    const [media] = await db2.select({
+      objectKey: listing_media.objectKey,
+      mediaType: listing_media.mediaType,
+      contentType: listing_media.contentType
+    }).from(listing_media).where(and(eq(listing_media.id, mediaId), eq(listing_media.productId, productId))).limit(1);
+    if (!media)
+      throw new OrderError(404, "Product media not found");
+    objectKey = media.objectKey;
+    contentType = resolveMediaContentType(media.mediaType, media.contentType, media.objectKey);
+  } else if (product.imageUrl) {
+    try {
+      validateProductImageReference(product.imageUrl, product.sellerId);
+    } catch {
+      throw new OrderError(404, "Product media not found");
+    }
+    const url = new URL(product.imageUrl);
+    if (url.hostname !== `${bucket}.s3.${region}.amazonaws.com`) {
+      throw new OrderError(404, "Product photo is not hosted on Agrivive storage");
+    }
+    objectKey = decodeURIComponent(url.pathname.slice(1));
+    const extension = url.pathname.toLowerCase().split(".").pop();
+    contentType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+  } else {
+    const rows = await db2.select({
+      objectKey: listing_media.objectKey,
+      mediaType: listing_media.mediaType,
+      contentType: listing_media.contentType
+    }).from(listing_media).where(eq(listing_media.productId, productId)).orderBy(asc(listing_media.sortOrder), asc(listing_media.createdAt));
+    const chosen = rows.find((r) => r.mediaType === "image") ?? rows[0];
+    if (!chosen)
+      throw new OrderError(404, "Product media not found");
+    objectKey = chosen.objectKey;
+    contentType = resolveMediaContentType(chosen.mediaType, chosen.contentType, chosen.objectKey);
   }
-  const result = await getS3Client().send(new GetObjectCommand({
-    Bucket: bucket,
-    Key: decodeURIComponent(url.pathname.slice(1))
-  }));
+  const result = await getS3Client().send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }));
   if (!result.Body)
-    throw new OrderError(404, "Product photo not found");
-  const extension = url.pathname.toLowerCase().split(".").pop();
-  const contentType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+    throw new OrderError(404, "Product media not found");
   return {
     body: result.Body.transformToWebStream(),
-    contentType
+    contentType,
+    contentLength: result.ContentLength
   };
 }
 
 // src/modules/integrations/index/integrations.social-product-image.ts
-var integrationsSocialProductImageRoute = new Elysia().get("/integrations/media/social-products/:id", async ({ params, status }) => {
+var integrationsSocialProductImageRoute = new Elysia().get("/integrations/media/social-products/:id", async ({ params, query, status }) => {
   try {
-    const image = await getPublicSocialProductImage(params.id);
-    return new Response(image.body, {
+    const media = await getPublicSocialProductImage(params.id, query.mediaId);
+    return new Response(media.body, {
       headers: {
-        "Content-Type": image.contentType,
+        "Content-Type": media.contentType,
+        ...media.contentLength != null ? { "Content-Length": String(media.contentLength) } : {},
         "Cache-Control": "public, max-age=300",
         "X-Content-Type-Options": "nosniff"
       }
@@ -187178,10 +192427,13 @@ var integrationsSocialProductImageRoute = new Elysia().get("/integrations/media/
   } catch (error) {
     if (error instanceof OrderError)
       return status(error.statusCode, { message: error.message });
-    console.error("Public social product image request failed", error);
-    return status(500, { message: "Could not load product photo" });
+    console.error("Public social product media request failed", error);
+    return status(500, { message: "Could not load product media" });
   }
-}, { params: t.Object({ id: t.String({ format: "uuid" }) }) });
+}, {
+  params: t.Object({ id: t.String({ format: "uuid" }) }),
+  query: t.Object({ mediaId: t.Optional(t.String({ format: "uuid" })) })
+});
 
 // src/modules/integrations/services/integrations.visibility-boost.authorize.ts
 import { timingSafeEqual as timingSafeEqual3 } from "crypto";
@@ -187203,8 +192455,60 @@ async function finishBoostFollowUp(boostId) {
   }
 }
 
-// src/modules/integrations/services/integrations.visibility-boost.context.ts
+// src/modules/integrations/services/integrations.social-media-list.ts
 function publicUrl(base, path) {
+  const origin = base?.trim().replace(/\/$/, "");
+  if (!origin)
+    return path;
+  try {
+    return new URL(path, origin).toString();
+  } catch {
+    return path;
+  }
+}
+function normalizedSocialContentType(mediaType, rawType, keyOrUrl) {
+  const cleaned = (rawType || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (mediaType === "video") {
+    if (cleaned === "video/quicktime" || cleaned === "video/x-m4v" || /\.(mov|m4v)(\?|$)/i.test(keyOrUrl)) {
+      return "video/mp4";
+    }
+    return cleaned || "video/mp4";
+  }
+  return cleaned || "image/jpeg";
+}
+async function listSocialProductMedia(productId, apiBase) {
+  const [rows, [product]] = await Promise.all([
+    db2.select({
+      id: listing_media.id,
+      mediaType: listing_media.mediaType,
+      contentType: listing_media.contentType,
+      objectKey: listing_media.objectKey
+    }).from(listing_media).where(eq(listing_media.productId, productId)).orderBy(asc(listing_media.sortOrder), asc(listing_media.createdAt)),
+    db2.select({ imagUrl: sellers_product.imagUrl }).from(sellers_product).where(eq(sellers_product.id, productId)).limit(1)
+  ]);
+  if (rows.length > 0) {
+    return rows.map((row) => ({
+      id: row.id,
+      mediaType: row.mediaType === "video" ? "video" : "image",
+      contentType: normalizedSocialContentType(row.mediaType, row.contentType, row.objectKey),
+      url: publicUrl(apiBase, `/integrations/media/social-products/${productId}?mediaId=${encodeURIComponent(row.id)}`)
+    }));
+  }
+  if (product?.imagUrl) {
+    const ext = product.imagUrl.split("?")[0]?.split(".").pop()?.toLowerCase() ?? "";
+    const contentType = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+    return [{
+      id: "legacy",
+      mediaType: "image",
+      contentType,
+      url: publicUrl(apiBase, `/integrations/media/social-products/${productId}`)
+    }];
+  }
+  return [];
+}
+
+// src/modules/integrations/services/integrations.visibility-boost.context.ts
+function publicUrl2(base, path) {
   const origin = base?.trim().replace(/\/$/, "");
   if (!origin)
     return path;
@@ -187245,8 +192549,13 @@ async function getVisibilityBoostContext(boostId) {
   if (row.status !== "queued" && row.status !== "sent") {
     throw new OrderError(409, "Visibility boost is not ready for posting");
   }
-  if (!row.imageUrl || !row.productActive || !row.marketable || !row.sellerActive || !row.sellerVerified || !row.sellerRoles?.includes("seller") || Number(row.quantity ?? 0) <= 0 || Number(row.price ?? 0) <= 0 || !row.sellerName.trim() || !row.shopName.trim()) {
+  if (!row.productActive || !row.marketable || !row.sellerActive || !row.sellerVerified || !row.sellerRoles?.includes("seller") || Number(row.quantity ?? 0) <= 0 || Number(row.price ?? 0) <= 0 || !row.sellerName.trim() || !row.shopName.trim()) {
     throw new OrderError(409, "Listing facts are no longer complete for posting");
+  }
+  const apiBase = process.env.SOCIAL_PUBLIC_API_URL ?? process.env.BETTER_AUTH_URL;
+  const media = await listSocialProductMedia(row.productId, apiBase);
+  if (media.length === 0) {
+    throw new OrderError(409, "Listing media is missing for social posting");
   }
   const [cycle] = await db2.select({ id: listing_cycles.id }).from(listing_cycles).where(and(eq(listing_cycles.productId, row.productId), lte(listing_cycles.startedAt, new Date))).orderBy(desc(listing_cycles.startedAt)).limit(1);
   if (!cycle || cycle.id !== row.listingCycleId) {
@@ -187254,7 +192563,7 @@ async function getVisibilityBoostContext(boostId) {
     throw new OrderError(409, "Listing cycle is no longer current");
   }
   const [savedPost] = await db2.select({ id: fb_post_logs.id }).from(fb_post_logs).where(and(eq(fb_post_logs.productId, row.productId), eq(fb_post_logs.postType, "first_post"), eq(fb_post_logs.status, "success"), gte(fb_post_logs.postedAt, row.boostCreatedAt))).limit(1);
-  const apiBase = process.env.SOCIAL_PUBLIC_API_URL ?? process.env.BETTER_AUTH_URL;
+  const primaryImage = media.find((m) => m.mediaType === "image")?.url ?? media[0].url;
   return {
     boostId: row.boostId,
     reason: row.reason,
@@ -187267,8 +192576,9 @@ async function getVisibilityBoostContext(boostId) {
       unit: row.unit,
       price: Number(row.price),
       quantity: Number(row.quantity),
-      imageUrl: publicUrl(apiBase, `/integrations/media/social-products/${row.productId}`),
-      listingUrl: publicUrl(process.env.WEB_APP_URL, `/marketplace/${row.productId}`)
+      imageUrl: primaryImage,
+      media,
+      listingUrl: publicUrl2(process.env.WEB_APP_URL, `/marketplace/${row.productId}`)
     },
     seller: {
       id: row.sellerId,
@@ -187439,47 +192749,74 @@ function boostCaptionText(context, postType, caption, previous) {
 }
 
 // src/modules/integrations/services/integrations.social-publish-facebook.ts
-async function publishFacebookPagePhoto(imageUrl, caption) {
-  const pageId = process.env.SOCIAL_FACEBOOK_PAGE_ID?.trim();
-  const token = process.env.SOCIAL_META_PAGE_ACCESS_TOKEN?.trim();
-  const version = process.env.META_GRAPH_API_VERSION?.trim();
-  if (!pageId || !token || !version)
-    throw new OrderError(503, "Facebook publishing is not configured");
+async function fbPost(url, token, params) {
   let response;
   try {
-    response = await fetch(`https://graph.facebook.com/${version}/${pageId}/photos`, {
+    response = await fetch(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ url: imageUrl, message: caption, caption, published: "true" }),
-      signal: AbortSignal.timeout(30000)
+      body: new URLSearchParams(params),
+      signal: AbortSignal.timeout(45000)
     });
   } catch (error) {
     const cause = error instanceof Error && "cause" in error ? error.cause : undefined;
-    console.error("Facebook Graph API request failed", {
-      name: error instanceof Error ? error.name : "unknown",
-      message: error instanceof Error ? error.message : "unknown",
-      causeCode: cause?.code,
-      causeMessage: cause?.message
-    });
+    console.error("Facebook Graph API request failed", { name: error instanceof Error ? error.name : "unknown", causeCode: cause?.code });
     throw new OrderError(502, `Facebook could not publish this post (could not reach Facebook${cause?.code ? `: ${cause.code}` : ""})`);
   }
   const result = await response.json().catch(() => ({}));
-  const id = result.post_id ?? result.id;
-  if (!response.ok || !id) {
-    console.error("Facebook Graph API publish failed", {
-      status: response.status,
-      type: result.error?.type,
-      code: result.error?.code,
-      subcode: result.error?.error_subcode,
-      message: result.error?.message
-    });
+  if (!response.ok || !result.post_id && !result.id) {
+    console.error("Facebook Graph API publish failed", { status: response.status, ...result.error });
     const detail = [
       result.error?.code ? `code ${result.error.code}${result.error.error_subcode ? `/${result.error.error_subcode}` : ""}` : `HTTP ${response.status}`,
       result.error?.message?.slice(0, 160)
     ].filter(Boolean).join(": ");
     throw new OrderError(502, `Facebook could not publish this post (${detail})`);
   }
-  return { postId: id, postUrl: `https://www.facebook.com/${id}` };
+  return result;
+}
+async function publishFacebookPageMedia(mediaItems, caption) {
+  const pageId = process.env.SOCIAL_FACEBOOK_PAGE_ID?.trim();
+  const token = process.env.SOCIAL_META_PAGE_ACCESS_TOKEN?.trim();
+  const version = process.env.META_GRAPH_API_VERSION?.trim();
+  if (!pageId || !token || !version)
+    throw new OrderError(503, "Facebook publishing is not configured");
+  if (!mediaItems.length)
+    throw new OrderError(409, "No listing media available for Facebook posting");
+  const base = `https://graph.facebook.com/${version}/${pageId}`;
+  const photos = mediaItems.filter((m) => m.mediaType === "image");
+  const videos = mediaItems.filter((m) => m.mediaType === "video");
+  let primaryId;
+  if (photos.length === 1) {
+    const res = await fbPost(`${base}/photos`, token, {
+      url: photos[0].url,
+      message: caption,
+      caption,
+      published: "true"
+    });
+    primaryId = res.post_id ?? res.id;
+  } else if (photos.length > 1) {
+    const staged = await Promise.all(photos.map((photo) => fbPost(`${base}/photos`, token, { url: photo.url, published: "false" })));
+    const attached = staged.flatMap((res) => res.id ? [{ media_fbid: res.id }] : []);
+    const feedRes = await fbPost(`${base}/feed`, token, {
+      message: caption,
+      attached_media: JSON.stringify(attached)
+    });
+    primaryId = feedRes.post_id ?? feedRes.id;
+  }
+  if (videos.length > 0) {
+    const videoBase = `https://graph-video.facebook.com/${version}/${pageId}/videos`;
+    for (const [index, video] of videos.entries()) {
+      const videoRes = await fbPost(videoBase, token, {
+        file_url: video.url,
+        description: photos.length > 0 && index === 0 ? `Video showcase \xB7 ${caption}` : caption
+      });
+      if (!primaryId)
+        primaryId = videoRes.post_id ?? videoRes.id;
+    }
+  }
+  if (!primaryId)
+    throw new OrderError(502, "Facebook could not publish this post");
+  return { postId: primaryId, postUrl: `https://www.facebook.com/${primaryId}` };
 }
 
 // src/modules/integrations/services/integrations.visibility-boost.facebook-post.ts
@@ -187519,7 +192856,7 @@ Order here: ${context.product.listingUrl}` + `?utm_source=facebook&utm_medium=so
   }
   let result;
   try {
-    result = await publishFacebookPagePhoto(context.product.imageUrl, caption);
+    result = await publishFacebookPageMedia(context.product.media, caption);
   } catch (error) {
     await finishFacebookPost(claim.logId, { status: "failed" }).catch((logError) => console.error("Failed to store facebook post log", logError));
     await notifyBoostFailed(boostId, body.postType);
@@ -187609,19 +192946,19 @@ async function graph(url, token, body) {
   }
   return result;
 }
-async function waitUntilReady(host, containerId, token) {
-  for (let attempt = 0;attempt < 5; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+async function waitUntilReady(host, containerId, token, maxAttempts = 12) {
+  for (let attempt = 0;attempt < maxAttempts; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
     const result = await graph(`${host}/${containerId}?fields=status_code`, token);
     if (result.status_code === "FINISHED")
       return;
     if (result.status_code === "ERROR" || result.status_code === "EXPIRED") {
-      throw new OrderError(502, "Instagram could not publish this post (the photo was not accepted)");
+      throw new OrderError(502, "Instagram could not publish this post (media was not accepted)");
     }
   }
-  throw new OrderError(502, "Instagram could not publish this post (the photo took too long to check)");
+  throw new OrderError(502, "Instagram could not publish this post (media took too long to process)");
 }
-async function publishInstagramPhoto(imageUrl, caption) {
+async function publishInstagramMedia(mediaItems, caption) {
   const instagramId = process.env.SOCIAL_INSTAGRAM_USER_ID?.trim();
   const token = process.env.SOCIAL_META_PAGE_ACCESS_TOKEN?.trim();
   const version = process.env.META_GRAPH_API_VERSION?.trim();
@@ -187629,14 +192966,39 @@ async function publishInstagramPhoto(imageUrl, caption) {
     throw new OrderError(503, "Instagram publishing is not configured");
   if (Date.now() < coolDownUntil)
     throw new OrderError(503, "Instagram is busy right now. It will work again in about an hour.");
+  if (!mediaItems.length)
+    throw new OrderError(409, "No listing media available for Instagram posting");
   const host = `https://graph.facebook.com/${version}`;
-  const created = await graph(`${host}/${instagramId}/media`, token, new URLSearchParams({ image_url: imageUrl, caption }));
-  if (!created.id)
-    throw new OrderError(502, "Instagram could not publish this post (no photo was prepared)");
-  await waitUntilReady(host, created.id, token);
-  const published = await graph(`${host}/${instagramId}/media_publish`, token, new URLSearchParams({ creation_id: created.id }));
+  const items = mediaItems.slice(0, 10);
+  let containerId;
+  if (items.length === 1) {
+    const single = items[0];
+    const params = single.mediaType === "video" ? new URLSearchParams({ media_type: "REELS", video_url: single.url, caption }) : new URLSearchParams({ image_url: single.url, caption });
+    const created = await graph(`${host}/${instagramId}/media`, token, params);
+    containerId = created.id;
+    if (!containerId)
+      throw new OrderError(502, "Instagram could not publish this post (no media prepared)");
+    await waitUntilReady(host, containerId, token, single.mediaType === "video" ? 15 : 8);
+  } else {
+    const childResults = await Promise.all(items.map((item) => {
+      const params = item.mediaType === "video" ? new URLSearchParams({ media_type: "VIDEO", video_url: item.url, is_carousel_item: "true" }) : new URLSearchParams({ image_url: item.url, is_carousel_item: "true" });
+      return graph(`${host}/${instagramId}/media`, token, params);
+    }));
+    const childIds = childResults.map((res) => res.id).filter((id) => Boolean(id));
+    if (childIds.length !== items.length) {
+      throw new OrderError(502, "Instagram could not prepare all carousel items");
+    }
+    const hasVideo = items.some((i) => i.mediaType === "video");
+    await Promise.all(childIds.map((id) => waitUntilReady(host, id, token, hasVideo ? 15 : 8)));
+    const parent = await graph(`${host}/${instagramId}/media`, token, new URLSearchParams({ media_type: "CAROUSEL", children: childIds.join(","), caption }));
+    containerId = parent.id;
+    if (!containerId)
+      throw new OrderError(502, "Instagram could not publish carousel container");
+    await waitUntilReady(host, containerId, token, 8);
+  }
+  const published = await graph(`${host}/${instagramId}/media_publish`, token, new URLSearchParams({ creation_id: containerId }));
   if (!published.id)
-    throw new OrderError(502, "Instagram could not publish this post (no post was created)");
+    throw new OrderError(502, "Instagram could not publish this post (no post created)");
   const link = await graph(`${host}/${published.id}?fields=permalink`, token).catch(() => ({}));
   return { postId: published.id, postUrl: link.permalink ?? null };
 }
@@ -187658,7 +193020,7 @@ Find it on Agrivive: ${context.product.listingUrl}`;
   }
   let result;
   try {
-    result = await publishInstagramPhoto(context.product.imageUrl, caption);
+    result = await publishInstagramMedia(context.product.media, caption);
   } catch (error) {
     await finishInstagramPost(claim.logId, { status: "failed" }).catch((logError) => console.error("Failed to store instagram post log", logError));
     throw error;
@@ -188260,9 +193622,15 @@ async function getConversationSocketUserId(request) {
   const authSession = await auth.api.getSession({ headers: request.headers });
   if (!authSession)
     return null;
-  const [account] = await db2.select({ id: user.id, isActive: user.isActive, roles: user.role }).from(user).where(eq(user.id, authSession.user.id)).limit(1);
-  if (!account?.isActive || !account.roles?.some((role) => role === "buyer" || role === "seller"))
+  const [account] = await db2.select({
+    id: user.id,
+    isActive: user.isActive,
+    accountStatus: user.accountStatus,
+    roles: user.role
+  }).from(user).where(eq(user.id, authSession.user.id)).limit(1);
+  if (!account?.isActive || account.accountStatus !== "active" || !account.roles?.some((role) => role === "buyer" || role === "seller")) {
     return null;
+  }
   return account.id;
 }
 async function canAccessConversation(userId, conversationId) {
@@ -188524,10 +193892,11 @@ var notificationDevicesRoute = new Elysia().use(sessionAuth).post("/notification
 var maxProductWatches = 20;
 var uuidPattern2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var userSockets = new Map;
+var adminSockets = new Set;
 var productSockets = new Map;
 var feedSockets = new Set;
 var socketState = new WeakMap;
-function join3(map, key, socket) {
+function join4(map, key, socket) {
   let set = map.get(key);
   if (!set)
     map.set(key, set = new Set);
@@ -188539,10 +193908,14 @@ function leave(map, key, socket) {
   if (set?.size === 0)
     map.delete(key);
 }
-function addLiveSocket(socket, userId) {
-  socketState.set(socket, { userId, products: new Set, feed: false });
+function addLiveSocket(socket, identity) {
+  const userId = identity?.userId ?? null;
+  const isAdmin = Boolean(identity?.isAdmin || identity?.isSuperAdmin);
+  socketState.set(socket, { userId, isAdmin, products: new Set, feed: false });
   if (userId)
-    join3(userSockets, userId, socket);
+    join4(userSockets, userId, socket);
+  if (isAdmin)
+    adminSockets.add(socket);
 }
 function removeLiveSocket(socket) {
   const state = socketState.get(socket);
@@ -188550,6 +193923,8 @@ function removeLiveSocket(socket) {
     return;
   if (state.userId)
     leave(userSockets, state.userId, socket);
+  if (state.isAdmin)
+    adminSockets.delete(socket);
   for (const productId of state.products)
     leave(productSockets, productId, socket);
   feedSockets.delete(socket);
@@ -188582,7 +193957,7 @@ function handleLiveCommand(socket, raw) {
     return;
   if (type === "watch" && !state.products.has(productId) && state.products.size < maxProductWatches) {
     state.products.add(productId);
-    join3(productSockets, productId, socket);
+    join4(productSockets, productId, socket);
   } else if (type === "unwatch" && state.products.delete(productId)) {
     leave(productSockets, productId, socket);
   }
@@ -188614,10 +193989,12 @@ function dispatchLiveNotice(notice) {
     const payload = JSON.stringify({ type: "order.changed", orderId: notice.id });
     sendTo(userSockets.get(notice.b), payload, sent);
     sendTo(userSockets.get(notice.s), payload, sent);
+    sendTo(adminSockets, payload, sent);
   } else if (notice.k === "product") {
     const payload = JSON.stringify({ type: "product.changed", productId: notice.id });
     sendTo(productSockets.get(notice.id), payload, sent);
     sendTo(userSockets.get(notice.s), payload, sent);
+    sendTo(adminSockets, payload, sent);
     sendTo(feedSockets, JSON.stringify({ type: "marketplace.changed" }), new Set);
   } else if (notice.k === "notice") {
     sendTo(userSockets.get(notice.u), JSON.stringify({ type: "notice.created", kind: notice.kind ?? null }), sent);
@@ -188627,19 +194004,58 @@ function dispatchLiveNotice(notice) {
     const payload = JSON.stringify({ type: "message.created", conversationId: notice.id });
     sendTo(userSockets.get(notice.b), payload, sent);
     sendTo(userSockets.get(notice.s), payload, sent);
+  } else if (notice.k === "accreditation") {
+    const payload = JSON.stringify({ type: "accreditation.changed", applicationId: notice.id });
+    sendTo(userSockets.get(notice.u), payload, sent);
+    sendTo(adminSockets, payload, sent);
+  } else if (notice.k === "report") {
+    sendTo(adminSockets, JSON.stringify({ type: "report.changed", reportId: notice.id }), sent);
+  } else if (notice.k === "user") {
+    const payload = JSON.stringify({ type: "user.changed", userId: notice.u });
+    sendTo(userSockets.get(notice.u), payload, sent);
+    sendTo(adminSockets, payload, sent);
+  } else if (notice.k === "admin_perm") {
+    const payload = JSON.stringify({ type: "admin.changed", adminId: notice.u });
+    sendTo(userSockets.get(notice.u), payload, sent);
+    sendTo(adminSockets, payload, sent);
+  } else if (notice.k === "feature") {
+    const payload = JSON.stringify({ type: "feature.changed", key: notice.key });
+    sendTo(adminSockets, payload, sent);
+    for (const set of userSockets.values())
+      sendTo(set, payload, sent);
+  } else if (notice.k === "audit") {
+    sendTo(adminSockets, JSON.stringify({ type: "audit.changed", auditId: notice.id }), sent);
   }
 }
 
 // src/utils/live-events/socket-user.ts
-async function readLiveSocketUserId(headers) {
+async function readLiveSocketIdentity(headers) {
   try {
     const authSession = await auth.api.getSession({ headers });
     if (!authSession)
       return null;
-    const [account] = await db2.select({ id: user.id, isActive: user.isActive, roles: user.role }).from(user).where(eq(user.id, authSession.user.id)).limit(1);
-    if (!account?.isActive || !account.roles?.some((role) => role === "buyer" || role === "seller"))
+    const [account] = await db2.select({
+      id: user.id,
+      isActive: user.isActive,
+      accountStatus: user.accountStatus,
+      roles: user.role
+    }).from(user).where(eq(user.id, authSession.user.id)).limit(1);
+    if (!account)
       return null;
-    return account.id;
+    const roles = account.roles ?? [];
+    const isAdmin = roles.includes("admin");
+    const isSuperAdmin = roles.includes("super_admin");
+    const isBuyerOrSeller = roles.includes("buyer") || roles.includes("seller");
+    if (isAdmin || isSuperAdmin) {
+      if (!account.isActive || account.accountStatus !== "active")
+        return null;
+      return { userId: account.id, isBuyerOrSeller: false, isAdmin, isSuperAdmin };
+    }
+    if (!isBuyerOrSeller)
+      return null;
+    if (!account.isActive && account.accountStatus !== "pending_accreditation")
+      return null;
+    return { userId: account.id, isBuyerOrSeller: true, isAdmin: false, isSuperAdmin: false };
   } catch {
     return null;
   }
@@ -188649,11 +194065,15 @@ async function readLiveSocketUserId(headers) {
 var closedEarly = new WeakSet;
 var notificationsLiveRoute = new Elysia().ws("/ws/live", {
   async open(ws) {
-    const userId = await readLiveSocketUserId(ws.data.request.headers);
+    const identity = await readLiveSocketIdentity(ws.data.request.headers);
     if (closedEarly.has(ws.raw))
       return;
-    addLiveSocket(ws.raw, userId);
-    ws.send(JSON.stringify({ type: "live.connected", signedIn: Boolean(userId) }));
+    addLiveSocket(ws.raw, identity);
+    ws.send(JSON.stringify({
+      type: "live.connected",
+      signedIn: Boolean(identity),
+      isAdmin: Boolean(identity?.isAdmin || identity?.isSuperAdmin)
+    }));
   },
   message(ws, message) {
     handleLiveCommand(ws.raw, message);
@@ -188898,8 +194318,8 @@ function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
 async function hasRecoverableAction(email) {
-  const [candidate] = await db2.select({ id: user.id, isActive: user.isActive }).from(user).where(eq(user.email, email)).limit(1);
-  if (!candidate)
+  const [candidate] = await db2.select({ id: user.id, accountStatus: user.accountStatus }).from(user).where(eq(user.email, email)).limit(1);
+  if (!candidate || candidate.accountStatus !== "active")
     return false;
   const [action] = await db2.select({ id: trust_actions.id }).from(trust_actions).where(and(eq(trust_actions.subjectId, candidate.id), inArray(trust_actions.actionType, recoveryActionTypes), isNull2(trust_actions.revokedAt))).limit(1);
   return !!action;
@@ -188926,9 +194346,12 @@ async function verifyTrustRecovery(input) {
   }
   const restoredAt = new Date;
   const restored = await db2.transaction(async (tx) => {
-    const [candidate] = await tx.select({ id: user.id, isActive: user.isActive }).from(user).where(eq(user.email, email)).for("update").limit(1);
+    const [candidate] = await tx.select({ id: user.id, accountStatus: user.accountStatus }).from(user).where(eq(user.email, email)).for("update").limit(1);
     if (!candidate)
       throw new OrderError(400, "This account does not need recovery");
+    if (candidate.accountStatus !== "active") {
+      throw new OrderError(403, "Administrator restrictions cannot be lifted with an email code.");
+    }
     const actions = await tx.select({ id: trust_actions.id }).from(trust_actions).where(and(eq(trust_actions.subjectId, candidate.id), inArray(trust_actions.actionType, recoveryActionTypes), isNull2(trust_actions.revokedAt))).for("update");
     if (!actions.length)
       throw new OrderError(400, "This account does not need recovery");
@@ -189417,7 +194840,7 @@ var configuredWebOrigins = (process.env.WEB_TRUSTED_ORIGINS ?? "").split(",").ma
 var localWebOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/;
 var webCorsOrigin = configuredWebOrigins.length ? isDev ? [...configuredWebOrigins, localWebOrigin] : configuredWebOrigins : localWebOrigin;
 var openapiPlugin = isDev ? index_default() : new Elysia({ name: "noop-openapi" });
-var app = new Elysia().use(securityHeadersPlugin).use(rateLimitPlugin).use(cors({ origin: webCorsOrigin, credentials: true })).use(openapiPlugin).mount(auth.handler).use(authPasswordRoute).use(authRoleRegisterRoute).use(buyerRoute).use(sellerRoute2).use(adminRoute).use(marketplaceRoute).use(stakeholderRoute).use(conversationsRoute).use(notificationsRoute).use(trustRoute).use(pickupRoute).use(integrationsSocialProductImageRoute).use(integrationsVisibilityBoostRoute).use(integrationsVisibilityBoostFacebookPostRoute).use(integrationsVisibilityBoostReducePriceRoute).get("/", () => "Hello Elysia").get("/health", () => ({ status: "ok" })).get("/health/ready", async ({ status }) => {
+var app = new Elysia().use(securityHeadersPlugin).use(rateLimitPlugin).use(cors({ origin: webCorsOrigin, credentials: true })).use(openapiPlugin).mount(auth.handler).use(authPasswordRoute).use(authRoleRegisterRoute).use(buyerRoute).use(sellerRoute2).use(adminRoute).use(superAdminRoute).use(documentsRoute).use(accreditationRoute).use(marketplaceRoute).use(stakeholderRoute).use(conversationsRoute).use(notificationsRoute).use(trustRoute).use(pickupRoute).use(integrationsSocialProductImageRoute).use(integrationsVisibilityBoostRoute).use(integrationsVisibilityBoostFacebookPostRoute).use(integrationsVisibilityBoostReducePriceRoute).get("/", () => "Hello Elysia").get("/health", () => ({ status: "ok" })).get("/health/ready", async ({ status }) => {
   try {
     await db2.execute(sql3`select 1`);
     return { status: "ready" };

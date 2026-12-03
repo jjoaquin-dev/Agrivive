@@ -12,7 +12,7 @@ import { notifyBoostPriceLowered } from "./integrations.visibility-boost.notify-
 import { notifyBoostStarted } from "./integrations.visibility-boost.notify-started";
 import { getVisibilityBoostContext } from "./integrations.visibility-boost.context";
 import { boostCaptionText } from "./integrations.visibility-boost.caption";
-import { publishFacebookPagePhoto } from "./integrations.social-publish-facebook";
+import { publishFacebookPageMedia } from "./integrations.social-publish-facebook";
 
 export async function postVisibilityBoostToFacebook(boostId: string, body: VisibilityBoostFacebookPostBody) {
   // Re-checks the boost, the seller and the listing before anything is posted.
@@ -59,9 +59,9 @@ export async function postVisibilityBoostToFacebook(boostId: string, body: Visib
     return { posted: false, alreadyPosted: true, postType: body.postType, facebookPostId: claim.saved.facebookPostId };
   }
 
-  let result: Awaited<ReturnType<typeof publishFacebookPagePhoto>>;
+  let result: Awaited<ReturnType<typeof publishFacebookPageMedia>>;
   try {
-    result = await publishFacebookPagePhoto(context.product.imageUrl, caption);
+    result = await publishFacebookPageMedia(context.product.media, caption);
   } catch (error) {
     await finishFacebookPost(claim.logId, { status: "failed" })
       .catch((logError) => console.error("Failed to store facebook post log", logError));

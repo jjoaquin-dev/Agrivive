@@ -1,15 +1,24 @@
 import { t } from "elysia";
-import { sellerProductScalingType, sellerProductType } from "./seller.product";
+import { MAX_LISTING_MEDIA } from "../../../utils/listing-media";
+import { sellerProductAbout, sellerProductScalingType, sellerProductType } from "./seller.product";
+import { stagedListingMediaItem } from "./seller.product.media";
 
 export const sellerProductCreate = t.Object({
-  catalogId: t.String({
+  catalogId: t.Optional(t.Nullable(t.String({
     format: "uuid",
     error: "Choose a vegetable from the catalog",
-  }),
-  imagUrl: t.String({
-    format: "uri",
-    error: "A valid image URL is required",
-  }),
+  }))),
+  productName: t.Optional(t.String({ minLength: 2, maxLength: 80 })),
+  productType: t.Optional(sellerProductType),
+  imagUrl: t.Optional(
+    t.Nullable(
+      t.String({
+        format: "uri",
+        error: "A valid image URL is required",
+      }),
+    ),
+  ),
+  media: t.Optional(t.Array(stagedListingMediaItem, { maxItems: MAX_LISTING_MEDIA })),
   productPrice: t.Numeric({
     minimum: 1,
     maximum: 99_999_999.99,
@@ -25,6 +34,7 @@ export const sellerProductCreate = t.Object({
   scalingType: sellerProductScalingType,
   isMarketable: t.Boolean(),
   lowStockThreshold: t.Optional(t.Nullable(t.Number({ minimum: 0, maximum: 99_999_999.99 }))),
+  ...sellerProductAbout,
 });
 
 export type SellerProductCreate = typeof sellerProductCreate.static;

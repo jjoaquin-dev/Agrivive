@@ -18,12 +18,12 @@ interface Props {
 function Thumb({ uri }: { uri?: string | null }) {
   return (
     <View style={styles.thumbBox}>
-      {uri ? <Image source={{ uri }} style={styles.thumb} /> : <Sprout size={20} color={colors.primary} />}
+      {uri ? <Image source={{ uri }} style={styles.thumb} /> : <Sprout size={18} color={colors.primary} />}
     </View>
   );
 }
 
-/** What the chat is about: the reservation, or the listing with its price and stock. */
+/** Pinned card under the chat header showing the reservation or listing in context. */
 export function ConversationContextBanner({ conversation, order, product, onPress }: Props) {
   let title: string;
   let detail: string;
@@ -40,45 +40,72 @@ export function ConversationContextBanner({ conversation, order, product, onPres
     title = conversation.productName || "Listing";
     if (product) {
       const qty = Number(product.productQty ?? 0);
-      detail = `${peso(product.productPrice)} / ${unitShort(product.scalingType, 1)} · ${qty} ${unitShort(product.scalingType, qty)} in stock`;
+      detail = `${peso(product.productPrice)} / ${unitShort(product.scalingType, 1)} · ${qty} ${unitShort(product.scalingType, qty)} left`;
       const status = getProductStatus(product);
       pill = { text: status.label, bg: status.background, color: status.color };
     } else {
-      detail = "Listing";
+      detail = "Produce listing";
     }
   }
 
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${detail}${pill ? `. ${pill.text}` : ""}`}
-      style={({ pressed }) => [styles.banner, pressed && styles.pressed]}
-    >
-      <Thumb uri={conversation.productImageUrl} />
-      <View style={styles.textColumn}>
-        <Text style={styles.title} numberOfLines={1}>{title}</Text>
-        <Text style={styles.detail} numberOfLines={1}>{detail}</Text>
-      </View>
-      {pill ? (
-        <View style={[styles.pill, { backgroundColor: pill.bg }]}>
-          <Text style={[styles.pillText, { color: pill.color }]} numberOfLines={1}>{pill.text}</Text>
+    <View style={styles.wrapper}>
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. ${detail}${pill ? `. ${pill.text}` : ""}`}
+        style={({ pressed }) => [styles.banner, pressed && styles.pressed]}
+      >
+        <Thumb uri={conversation.productImageUrl} />
+        <View style={styles.textColumn}>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          <Text style={styles.detail} numberOfLines={1}>{detail}</Text>
         </View>
-      ) : null}
-      {onPress ? <ChevronRight size={18} color={colors.textMuted} /> : null}
-    </Pressable>
+        {pill ? (
+          <View style={[styles.pill, { backgroundColor: pill.bg }]}>
+            <Text style={[styles.pillText, { color: pill.color }]} numberOfLines={1}>{pill.text}</Text>
+          </View>
+        ) : null}
+        {onPress ? <ChevronRight size={18} color={colors.textMuted} /> : null}
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: "#FDFDFD", borderBottomWidth: 1, borderBottomColor: "#F3F1EC", paddingHorizontal: spacing.base, paddingVertical: spacing.sm, minHeight: 64 },
+  wrapper: {
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "#E5E2DA",
+    borderRadius: 14,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    minHeight: 58,
+  },
   pressed: { backgroundColor: colors.surfaceMuted },
-  thumbBox: { width: 48, height: 48, borderRadius: radii.sm + 2, backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  thumb: { width: 48, height: 48 },
+  thumbBox: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.sm + 4,
+    backgroundColor: colors.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  thumb: { width: 40, height: 40 },
   textColumn: { flex: 1 },
-  title: { fontFamily: fonts.heading.bold, fontSize: 16, color: colors.text },
-  detail: { fontFamily: fonts.body.regular, fontSize: 13, color: colors.textMuted, marginTop: 1 },
-  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, maxWidth: 130 },
-  pillText: { fontFamily: fonts.body.semiBold, fontSize: 12 },
+  title: { fontFamily: fonts.heading.semiBold, fontSize: 15, color: colors.text },
+  detail: { fontFamily: fonts.body.regular, fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.full, maxWidth: 128 },
+  pillText: { fontFamily: fonts.body.semiBold, fontSize: 11 },
 });

@@ -26,9 +26,30 @@ export function useMarketplaceBrowser() {
   const [sellerMapRetryKey, setSellerMapRetryKey] = useState(0);
   const extraPagesLoaded = useRef(false);
 
+  const {
+    filters,
+    sortBy,
+    activeTab,
+    hasLocation,
+    navigateWithParams,
+    handleFilterChange,
+    handleSortChange,
+    handleTabChange,
+    clearFilters,
+    locationStatus,
+    locationError,
+    handleRemoveLocation,
+    handleUseLocation,
+    handleUseCoordinates,
+  } = useMarketplaceFilterParams();
+
   useEffect(() => {
     const params = new URLSearchParams(searchKey);
     setSearchInput(params.get("search") ?? "");
+    params.delete("tab");
+    if (params.get("sortBy") === "nearest" && (!params.get("latitude") || !params.get("longitude"))) {
+      params.delete("sortBy");
+    }
     const controller = new AbortController();
     let active = true;
     extraPagesLoaded.current = false;
@@ -77,19 +98,6 @@ export function useMarketplaceBrowser() {
     return () => { active = false; controller.abort(); };
   }, [searchParams.get("latitude"), searchParams.get("longitude"), searchParams.get("radiusKm"), sellerMapRetryKey]);
 
-  const {
-    filters,
-    hasLocation,
-    navigateWithParams,
-    handleFilterChange,
-    clearFilters,
-    locationStatus,
-    locationError,
-    handleRemoveLocation,
-    handleUseLocation,
-    handleUseCoordinates,
-  } = useMarketplaceFilterParams();
-
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const params = new URLSearchParams(searchKey);
@@ -101,7 +109,12 @@ export function useMarketplaceBrowser() {
   // Quiet refresh of the first page. Skipped once the buyer has loaded more pages, so the list never jumps.
   usePolling(async (signal) => {
     if (extraPagesLoaded.current) return;
-    const result = await listMarketplaceProducts(new URLSearchParams(searchKey), signal);
+    const params = new URLSearchParams(searchKey);
+    params.delete("tab");
+    if (params.get("sortBy") === "nearest" && (!params.get("latitude") || !params.get("longitude"))) {
+      params.delete("sortBy");
+    }
+    const result = await listMarketplaceProducts(params, signal);
     if (signal.aborted || extraPagesLoaded.current) return;
     setProducts(result.products);
     setNextCursor(result.nextCursor);
@@ -124,6 +137,10 @@ export function useMarketplaceBrowser() {
     setLoadingMore(true);
     try {
       const params = new URLSearchParams(searchKey);
+      params.delete("tab");
+      if (params.get("sortBy") === "nearest" && (!params.get("latitude") || !params.get("longitude"))) {
+        params.delete("sortBy");
+      }
       params.set("cursor", nextCursor);
       const result = await listMarketplaceProducts(params);
       extraPagesLoaded.current = true;
@@ -155,6 +172,8 @@ export function useMarketplaceBrowser() {
     sellerMapLoading,
     sellerMapError,
     filters,
+    sortBy,
+    activeTab,
     searchQuery: searchParams.get("search") ?? "",
     hasLocation: Boolean(searchParams.get("latitude") && searchParams.get("longitude")),
     locationStatus,
@@ -164,6 +183,8 @@ export function useMarketplaceBrowser() {
     filterProps,
     handleSearch,
     handleFilterChange,
+    handleSortChange,
+    handleTabChange,
     handleRemoveSearch,
     handleRemoveLocation,
     clearFilters,

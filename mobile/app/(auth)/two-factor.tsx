@@ -48,7 +48,12 @@ export default function TwoFactorChallengeScreen() {
         ? await authClient.twoFactor.verifyBackupCode({ code: cleanCode })
         : await authClient.twoFactor.verifyTotp({ code: cleanCode });
       if (response?.error) {
-        setError(isBackupCode ? "That backup code didn't work or was already used." : "That code didn't work. Check it and try again.");
+        const status = (response.error as { status?: number }).status;
+        if (status && status >= 500) {
+          setError("The server could not check your sign-in code. Your authenticator setup may need a reset.");
+        } else {
+          setError(isBackupCode ? "That backup code didn't work or was already used." : "That code didn't work. Check it and try again.");
+        }
         return;
       }
       await routeAfterVerify();

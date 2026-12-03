@@ -16,6 +16,7 @@ export default function Index() {
     loadingSetup,
     setupError,
     setupErrorStatus,
+    accreditationPending,
     refreshSetup,
     signOut,
   } = useAuth();
@@ -31,6 +32,10 @@ export default function Index() {
       return <Redirect href="/(auth)/login" />;
     }
     return <Redirect href="/(auth)/onboarding" />;
+  }
+
+  if (accreditationPending) {
+    return <Redirect href="/(auth)/accreditation" />;
   }
 
   // 4. The account could not be loaded: say why and offer the next step

@@ -1,110 +1,34 @@
 "use client";
 
-import { Breadcrumbs } from "@/src/components/Breadcrumbs";
-import { useCallback, useEffect, useState } from "react";
-import { useLiveEvent } from "@/src/lib/useLiveEvent";
-import Image from "next/image";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { MessageSquare } from "lucide-react";
+import { Breadcrumbs } from "@/src/components/Breadcrumbs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { ApiError, isAbortError } from "@/src/lib/api";
-import { authClient } from "@/src/lib/auth-client";
-import { getMarketplaceProduct, getMarketplaceSeller } from "../../marketplace/api/marketplace";
-import { listConversations, type Conversation } from "../api";
+import type { Conversation } from "../api";
+import { useBuyerConversations } from "../hooks/useBuyerConversations";
+import { launchContextFromConversation } from "../types";
 import { ConversationList } from "./ConversationList";
 import { ConversationThread } from "./ConversationThread";
 import { ConversationDetailsPanel } from "./ConversationDetailsPanel";
-import { conversationContextId, launchContextFromConversation, type ConversationLaunchContext } from "../types";
-
-const loginReturnPath = () => (typeof window === "undefined" ? "/messages" : `${window.location.pathname}${window.location.search}`);
 
 export function BuyerConversations() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { data: session, isPending: sessionPending } = authClient.useSession();
-  const [items, setItems] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [launchContext, setLaunchContext] = useState<ConversationLaunchContext | null>(null);
-  const [launchLoading, setLaunchLoading] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const requestedConversationId = searchParams?.get("conversationId") ?? null;
   const requestedProductId = searchParams?.get("productId") ?? null;
   const requestedSellerId = searchParams?.get("sellerId") ?? null;
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError("");
-    try {
-      const [active, archived] = await Promise.all([listConversations(signal), listConversations(signal, true)]);
-      setItems([...active, ...archived]);
-    } catch (reason) {
-      if (isAbortError(reason)) return;
-      if (reason instanceof ApiError && reason.status === 401) {
-        router.replace(`/login?next=${encodeURIComponent(loginReturnPath())}`);
-        return;
-      }
-      setError(reason instanceof ApiError ? reason.message : "We could not load your conversations.");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [router]);
-
-  // Archive, unarchive, block, a new message or a read on another device: refresh the list quietly.
-  const reloadQuietly = useCallback(() => {
-    Promise.all([listConversations(), listConversations(undefined, true)])
-      .then(([active, archived]) => setItems([...active, ...archived]))
-      .catch(() => {});
-  }, []);
-  useLiveEvent(reloadQuietly, {
-    enabled: Boolean(session?.user) && !loading,
-    needsUser: true,
-    match: (event) => event.type === "conversation.updated" || event.type === "message.created",
-  });
+  const { items, loading, error, launchContext, launchLoading, load } = useBuyerConversations(requestedProductId, requestedSellerId);
 
   useEffect(() => {
-    if (sessionPending) return;
-    if (!session?.user) {
-      router.replace(`/login?next=${encodeURIComponent(loginReturnPath())}`);
-      return;
-    }
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load, router, session?.user?.id, sessionPending]);
-
-  useEffect(() => {
-    if (!requestedProductId && !requestedSellerId) {
-      setLaunchContext(null);
-      setLaunchLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setLaunchLoading(true);
-    setError("");
-    const request = requestedProductId
-      ? getMarketplaceProduct(requestedProductId, controller.signal).then((p) => ({
-        contextType: "product" as const, contextId: p.id, sellerId: p.seller.id,
-        sellerName: p.seller.name, sellerShopName: p.seller.shopName, sellerImage: p.seller.image ?? null,
-        productId: p.id, productName: p.productName, productImageUrl: p.imageUrl,
-        productPrice: p.productPrice, scalingType: p.scalingType, productQty: p.productQty,
-      }))
-      : getMarketplaceSeller(requestedSellerId!, controller.signal).then((s) => ({
-        contextType: "seller" as const, contextId: s.id, sellerId: s.id,
-        sellerName: s.shopName, sellerShopName: s.shopName, sellerImage: s.image,
-        productId: null, productName: null, productImageUrl: null,
-      }));
-
-    void request
-      .then((context) => { if (!controller.signal.aborted) setLaunchContext(context); })
-      .catch((reason) => {
-        if (!isAbortError(reason) && !controller.signal.aborted) setError(reason instanceof ApiError ? reason.message : "We could not open this conversation.");
-      })
-      .finally(() => { if (!controller.signal.aborted) setLaunchLoading(false); });
-    return () => controller.abort();
-  }, [requestedProductId, requestedSellerId]);
+    if (!detailsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDetailsOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [detailsOpen]);
 
   const selectedConversation = items.find((item) => item.id === requestedConversationId) ?? null;
   const productMatch = requestedProductId ? items.find((i) => i.productId === requestedProductId) ?? null : null;
@@ -112,18 +36,9 @@ export function BuyerConversations() {
   const matched = selectedConversation ?? productMatch ?? sellerMatch;
   const activeConversation = matched ?? (launchContext ? null : items.find((i) => !i.archivedAt) ?? null);
   const activeContext = launchContext
-    ? {
-        ...(activeConversation ? launchContextFromConversation(activeConversation) : {}),
-        ...launchContext,
-        productId: launchContext.productId,
-        productName: launchContext.productName,
-        productImageUrl: launchContext.productImageUrl,
-        productPrice: launchContext.productPrice,
-        scalingType: launchContext.scalingType,
-        productQty: launchContext.productQty,
-      }
+    ? { ...(activeConversation ? launchContextFromConversation(activeConversation) : {}), ...launchContext }
     : activeConversation ? launchContextFromConversation(activeConversation) : null;
-  // Phones show the list until a chat is named in the address; desktop keeps the first chat open beside the list.
+
   const hasSelection = Boolean(activeContext && !launchLoading && (requestedConversationId || requestedProductId || requestedSellerId));
   const sellerLabel = activeContext ? activeContext.sellerShopName || activeContext.sellerName || "Seller" : "";
   const trail = [
@@ -132,8 +47,14 @@ export function BuyerConversations() {
     ...(hasSelection ? [{ label: sellerLabel }] : []),
   ];
 
-  const handleSelect = (item: Conversation) => router.replace(`/messages?conversationId=${encodeURIComponent(item.id)}`, { scroll: false });
-  const handleBack = () => router.replace("/messages", { scroll: false });
+  const handleSelect = (item: Conversation) => {
+    setDetailsOpen(false);
+    router.replace(`/messages?conversationId=${encodeURIComponent(item.id)}`, { scroll: false });
+  };
+  const handleBack = () => {
+    setDetailsOpen(false);
+    router.replace("/messages", { scroll: false });
+  };
   const handleConversationCreated = (conv: Conversation) => {
     const params = new URLSearchParams();
     params.set("conversationId", conv.id);
@@ -143,62 +64,65 @@ export function BuyerConversations() {
   };
 
   return (
-    <main className="min-h-[calc(100dvh-70px)] bg-agrivive-paper p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:p-4 lg:p-5">
-      <div className="mx-auto max-w-[1720px]">
-        {/* Navigation Link in Upper Left */}
-        <div>
-          <Breadcrumbs items={trail} />
-        </div>
+    <main className="min-h-[calc(100dvh-70px)] bg-agrivive-background px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:px-5 sm:pt-4">
+      <div className="mx-auto max-w-[1600px]">
+        <Breadcrumbs items={trail} />
 
         {error ? (
-          <Alert variant="destructive" className="mb-4">
-            <AlertTitle>Messages could not load</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
+          <Alert variant="destructive" className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <AlertTitle>Messages could not load</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </div>
+            <button type="button" onClick={() => void load()} className="min-h-10 rounded-full border border-current px-3.5 text-xs font-semibold hover:bg-white/60">
+              Try again
+            </button>
           </Alert>
         ) : null}
 
-        <div className="flex h-[calc(100dvh-140px)] gap-4 sm:min-h-[640px]">
-          {/* Left Column: Messages List Card */}
-          <div className={`w-full lg:w-[320px] shrink-0 ${hasSelection ? "hidden lg:flex" : "flex"}`}>
-            <ConversationList
-              items={items}
-              selectedId={activeConversation?.id ?? null}
-              loading={loading}
-              onSelect={handleSelect}
-              onChanged={() => void load()}
-              className="w-full"
-            />
+        <div className="relative flex h-[calc(100dvh-146px)] min-h-[540px] overflow-hidden rounded-2xl border border-agrivive-border bg-white shadow-sm">
+          <div className={`w-full shrink-0 border-r border-agrivive-border lg:w-[330px] xl:w-[340px] ${hasSelection ? "hidden lg:flex" : "flex"}`}>
+            <ConversationList items={items} selectedId={activeConversation?.id ?? null} loading={loading} onSelect={handleSelect} onChanged={() => void load()} className="w-full" />
           </div>
 
-          {/* Center Column: Conversation Thread Card */}
           <div className={`flex min-w-0 flex-1 ${hasSelection ? "flex" : "hidden lg:flex"}`}>
             {activeContext ? (
               <ConversationThread
                 context={activeContext}
                 existing={activeConversation}
                 onBack={handleBack}
+                onOpenDetails={() => setDetailsOpen(true)}
+                detailsOpen={detailsOpen}
                 onConversationCreated={handleConversationCreated}
                 onStateChanged={() => void load()}
               />
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-agrivive-line bg-white p-8 text-center shadow-sm">
-                <Image src="/brand/empty-chat.webp" alt="" width={360} height={243} sizes="160px" className="h-auto w-40 max-w-full" />
-                <h2 className="mt-4 font-heading text-xl font-bold text-neutral-800">Choose a conversation</h2>
-                <p className="mt-2 max-w-sm text-sm text-agrivive-gray">
-                  Select a message on the left or inquire on a marketplace produce to start chatting.
+              <div className="flex flex-1 flex-col items-center justify-center bg-agrivive-background/40 p-8 text-center">
+                <span className="flex size-14 items-center justify-center rounded-full bg-agrivive-mist text-agrivive-primary">
+                  <MessageSquare className="size-6" aria-hidden="true" />
+                </span>
+                <h2 className="mt-4 font-heading text-lg font-bold text-agrivive-text">Select a chat</h2>
+                <p className="mt-1.5 max-w-sm text-sm text-agrivive-muted">
+                  Pick a seller conversation on the left, or open any produce listing to ask a question.
                 </p>
+                <Link href="/marketplace" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-agrivive-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-agrivive-primaryPressed">
+                  Browse produce
+                </Link>
               </div>
             )}
           </div>
 
-          {/* Right Column: Chat Details & Vendor Info Card */}
           {activeContext ? (
-            <div className="hidden xl:flex w-[330px] shrink-0">
-              <ConversationDetailsPanel
-                context={activeContext}
-                conversation={activeConversation}
-                onStateChanged={() => void load()}
-              />
+            <div className="hidden w-[310px] shrink-0 border-l border-agrivive-border xl:flex">
+              <ConversationDetailsPanel context={activeContext} conversation={activeConversation} onStateChanged={() => void load()} />
+            </div>
+          ) : null}
+
+          {activeContext && detailsOpen ? (
+            <div className="fixed inset-0 z-50 flex justify-end bg-black/40 xl:hidden" onClick={() => setDetailsOpen(false)}>
+              <div role="dialog" aria-modal="true" aria-label="Stall and chat details" className="h-full w-full max-w-xs border-l border-agrivive-border bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+                <ConversationDetailsPanel context={activeContext} conversation={activeConversation} onStateChanged={() => void load()} onClose={() => setDetailsOpen(false)} />
+              </div>
             </div>
           ) : null}
         </div>

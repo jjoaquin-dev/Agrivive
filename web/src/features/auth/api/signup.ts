@@ -11,6 +11,13 @@ export interface EmailCheckResult {
   message: string;
 }
 
+export interface RegisterRoleResult {
+  isNewAccount: boolean;
+  roleAdded: boolean;
+  registrationMode?: "accreditation" | "otp";
+  accreditationRequired?: boolean;
+}
+
 export async function checkEmailPreflight(cleanEmail: string): Promise<EmailCheckResult | null> {
   try {
     return await apiRequest<EmailCheckResult>("/auth/check-email", {
@@ -30,8 +37,8 @@ export async function registerBuyerRole({
   email: string;
   password: string;
   name: string;
-}): Promise<void> {
-  await apiRequest<unknown>("/auth/register-role", {
+}): Promise<RegisterRoleResult> {
+  return apiRequest<RegisterRoleResult>("/auth/register-role", {
     method: "POST",
     headers: await recaptchaHeaders("sign_up"),
     body: JSON.stringify({

@@ -1,16 +1,21 @@
+import type { AccountStatus, AdminPermission } from "../admin-permissions";
+
 export interface CachedUserStatus {
   isActive: boolean;
+  accountStatus: AccountStatus;
+  suspendedUntil: Date | null;
+  statusReason: string | null;
   role: string[];
+  permissions: AdminPermission[];
   email: string;
   blockReason?: string;
   cachedAt: number;
 }
 
-/** Account status read by sessionAuth, kept for a short time so every request doesn't hit the user table. */
+// Account status read by sessionAuth, cached briefly so every request does not query user and permissions tables.
 export const userStatusCache = new Map<string, CachedUserStatus>();
 export const STATUS_CACHE_TTL_MS = 30_000;
 
-/** Drop a user's cached status so the next request reads the fresh value (e.g. right after an account is restored). */
 export function forgetUserStatus(userId: string) {
   userStatusCache.delete(userId);
 }

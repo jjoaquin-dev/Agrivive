@@ -18,8 +18,8 @@ interface AuthContextType {
   setup: SellerSetupResponse | null;
   loadingSetup: boolean;
   setupError: string | null;
-  /** HTTP status of the failed account load. 0 means no answer at all. */
   setupErrorStatus: number;
+  accreditationPending: boolean;
   refreshSetup: () => Promise<SellerSetupResponse | null>;
   signOut: () => Promise<void>;
   isReady: boolean;
@@ -34,21 +34,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loadingSetup, setLoadingSetup] = useState<boolean>(false);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [setupErrorStatus, setSetupErrorStatus] = useState<number>(0);
+  const [accreditationPending, setAccreditationPending] = useState<boolean>(false);
 
   const { data: session, isPending: isSessionPendingRaw } = authClient.useSession();
   const [sessionTimedOut, setSessionTimedOut] = useState<boolean>(false);
 
-  // Safety timer: avoid hanging on initial session check if network or API hangs
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setSessionTimedOut(true);
-    }, 600);
+    const timer = setTimeout(() => setSessionTimedOut(true), 600);
     return () => clearTimeout(timer);
   }, []);
 
   const isSessionPending = isSessionPendingRaw && !sessionTimedOut;
 
-  // Load onboarding state from SecureStore
   useEffect(() => {
     async function loadInitialState() {
       try {
@@ -60,34 +57,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsReady(true);
       }
     }
-    loadInitialState();
+    void loadInitialState();
   }, []);
 
   const refreshSetup = useCallback(async (): Promise<SellerSetupResponse | null> => {
+    const sUser = session?.user as { role?: string[]; accountStatus?: string } | undefined;
+    const roles = sUser?.role ?? [];
+    if (roles.includes("admin") || roles.includes("super_admin")) {
+      setSetup(null);
+      setAccreditationPending(false);
+      setSetupError("Administrator accounts can only be used on the Agrivive website.");
+      setSetupErrorStatus(403);
+      return null;
+    }
+
     setLoadingSetup(true);
     setSetupError(null);
     setSetupErrorStatus(0);
     try {
       const data = await fetchSellerSetup();
       setSetup(data);
+      setAccreditationPending(false);
       return data;
     } catch (err: any) {
       if (err?.statusCode === 401) {
         setSetup(null);
+        setAccreditationPending(false);
         return null;
       }
-      // A paused or blocked account is an expected answer, so it gets a quiet log instead of a red error screen.
+      if (
+        err?.statusCode === 403 &&
+        (err?.data?.code === "ACCREDITATION_PENDING" || /accreditation/i.test(String(err?.message ?? "")))
+      ) {
+        setSetup(null);
+        setAccreditationPending(true);
+        return null;
+      }
       if (err?.statusCode === 403) console.warn("Account is not open:", err?.message);
       else console.error("Failed to fetch seller setup", err);
+      setSetup(null);
+      setAccreditationPending(false);
       setSetupError(err?.message || "Could not load seller setup status");
       setSetupErrorStatus(typeof err?.statusCode === "number" ? err.statusCode : 0);
       return null;
     } finally {
       setLoadingSetup(false);
     }
-  }, []);
+  }, [session?.user]);
 
-  // Any screen that gets "account paused or blocked" from the server sends the app back to the problem screen.
   useEffect(() => {
     setAccountClosedHandler((message) => {
       setSetup(null);
@@ -97,12 +114,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => setAccountClosedHandler(null);
   }, []);
 
-  // Sync setup state whenever user logs in or user changes
   useEffect(() => {
     if (session?.user) {
-      refreshSetup();
+      void refreshSetup();
     } else {
       setSetup(null);
+      setAccreditationPending(false);
     }
   }, [session?.user?.id, refreshSetup]);
 
@@ -125,7 +142,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSignOut = async () => {
-    // Turn push off for this phone first (needs the session), so the next person to sign in here gets no alerts meant for this account.
     try {
       const deviceId = await SecureStore.getItemAsync(DEVICE_ID_KEY);
       if (deviceId) {
@@ -140,6 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearReads();
       setShowingSaved(null);
       setSetup(null);
+      setAccreditationPending(false);
     } catch (err) {
       console.error("Sign out error", err);
     }
@@ -157,6 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadingSetup,
         setupError,
         setupErrorStatus,
+        accreditationPending,
         refreshSetup,
         signOut: handleSignOut,
         isReady,

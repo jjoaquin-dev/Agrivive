@@ -2,6 +2,7 @@ import Elysia from "elysia";
 import { authRoleCheckBody, authRoleRegisterBody } from "../model/auth.role-register";
 import { checkEmailRoleStatus } from "../services/auth.role-check";
 import { registerOrExpandRole } from "../services/auth.role-expand";
+import { readPublicAuthFeatures } from "../services/auth.features";
 import { OrderError } from "../../../utils/order-types";
 import { verifyRecaptcha } from "../../../utils/recaptcha";
 
@@ -12,6 +13,7 @@ function roleAuthFailure(error: unknown, status: (code: any, body: any) => any) 
 }
 
 export const authRoleRegisterRoute = new Elysia({ prefix: "/auth" })
+  .get("/features", async () => readPublicAuthFeatures())
   .post("/check-email", async ({ body, status }) => {
     try {
       const result = await checkEmailRoleStatus(body.email, body.targetRole);

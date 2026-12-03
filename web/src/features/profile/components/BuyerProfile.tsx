@@ -28,9 +28,16 @@ export function BuyerProfile() {
     if (window.location.hash === "#trust") setSection("trust");
   }, []);
 
+  const sessionRoles = ((session?.user as { role?: string[] } | undefined)?.role) ?? [];
+  const isAdminSession = sessionRoles.includes("admin") || sessionRoles.includes("super_admin");
+
   useEffect(() => {
     if (!isPending && !session?.user) {
       router.replace("/login?next=/profile");
+      return;
+    }
+    if (!isPending && isAdminSession) {
+      router.replace("/admin/profile");
       return;
     }
     if (session?.user) {
@@ -40,9 +47,9 @@ export function BuyerProfile() {
         .catch(() => { if (!cancelled) setProfileImage(session.user.image ?? null); });
       return () => { cancelled = true; };
     }
-  }, [isPending, session, router]);
+  }, [isPending, isAdminSession, session, router]);
 
-  if (isPending || !session?.user) {
+  if (isPending || !session?.user || isAdminSession) {
     return (
       <main className="min-h-[calc(100vh-72px)] bg-agrivive-background py-8">
         <PageContainer>

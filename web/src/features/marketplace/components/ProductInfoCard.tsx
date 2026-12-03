@@ -9,6 +9,7 @@ import { TrustAccessNotice } from "@/src/features/trust/components/TrustAccessNo
 import type { MarketplaceProduct } from "../types";
 import { MessageSellerButton } from "./MessageSellerButton";
 import { ProductPickupBox } from "./ProductPickupBox";
+import { QuantityPicker } from "./QuantityPicker";
 import { ProductListingActions } from "./ProductListingActions";
 import { formatPeso as money } from "@/src/lib/money";
 import { formatNumber } from "@/src/lib/format";
@@ -49,7 +50,7 @@ export function ProductInfoCard({
   const isReduced = previousPrice !== null && previousPrice > currentPrice;
 
   return (
-    <div className="flex h-full flex-col justify-between space-y-5 rounded-2xl border border-agrivive-border bg-white p-6 shadow-sm lg:col-span-1">
+    <div className="flex flex-col space-y-5 rounded-2xl border border-agrivive-border bg-white p-6 shadow-sm">
       <div className="space-y-5">
         {/* Category & Title */}
         <div className="space-y-2">
@@ -119,23 +120,12 @@ export function ProductInfoCard({
         {/* Quantity Input */}
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
-            <label htmlFor="reservation-quantity" className="text-xs font-semibold text-foreground">
+            <label htmlFor="reservation-quantity" className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               Quantity to reserve
             </label>
             {!soldOut ? <span className="text-xs text-muted-foreground">Max {stockText} {product.scalingType}</span> : null}
           </div>
-          <input
-            id="reservation-quantity"
-            type="number"
-            inputMode="decimal"
-            min="0.01"
-            max={Number(product.productQty)}
-            step="0.01"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-            disabled={soldOut || ordering}
-            className="h-12 min-h-12 w-full rounded-full border border-agrivive-line bg-white px-4 text-base text-foreground outline-none transition focus:border-agrivive-primary focus:ring-2 focus:ring-agrivive-primary/20 disabled:opacity-50"
-          />
+          <QuantityPicker quantity={quantity} setQuantity={setQuantity} unit={product.scalingType} stock={stock} disabled={soldOut || ordering} />
         </div>
       </div>
 

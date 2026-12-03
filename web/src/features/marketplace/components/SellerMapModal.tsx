@@ -47,7 +47,7 @@ export function SellerMapModal({ isOpen, onClose, ...mapProps }: SellerMapModalP
       />
 
       {/* Modal Card */}
-      <div className="relative z-10 flex h-[90vh] max-h-[720px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-lg animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative z-10 flex h-[92dvh] max-h-[840px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-lg animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-neutral-200/80 px-5 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -75,11 +75,11 @@ export function SellerMapModal({ isOpen, onClose, ...mapProps }: SellerMapModalP
         </div>
 
         {/* Modal Map View */}
-        <div className="relative flex-1 w-full bg-agrivive-paper overflow-hidden">
+        <div className="relative flex-1 min-h-0 w-full bg-agrivive-paper overflow-hidden">
           <InteractiveSellerMap
             {...mapProps}
             hideHeader
-            mapHeightClassName="h-full w-full min-h-[440px]"
+            mapHeightClassName="h-[calc(92dvh-84px)] min-h-[480px] max-h-[756px] w-full bg-agrivive-background"
           />
         </div>
       </div>

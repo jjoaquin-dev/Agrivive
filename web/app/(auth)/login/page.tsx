@@ -18,6 +18,20 @@ import { DEFAULT_BUYER_DESTINATION, getNextPathFromLocation, withNextPath } from
 import { authClient } from "@/src/lib/auth-client";
 import { recaptchaHeaders } from "@/src/lib/recaptcha";
 
+function pickDestination(
+  user: { role?: string[]; accountStatus?: string } | undefined,
+  nextPath: string,
+) {
+  const roles = user?.role ?? [];
+  if (roles.includes("admin") || roles.includes("super_admin")) {
+    return nextPath.startsWith("/admin") ? nextPath : "/admin";
+  }
+  if (user?.accountStatus === "pending_accreditation") {
+    return "/accreditation";
+  }
+  return nextPath || DEFAULT_BUYER_DESTINATION;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { data: session, isPending: sessionPending } = authClient.useSession();
@@ -32,25 +46,27 @@ export default function LoginPage() {
   const [notices, setNotices] = useState({ verified: false, restored: false, checkout: false });
 
   useEffect(() => {
-    if (!sessionPending && session?.user) {
-      router.replace(nextPath || "/marketplace");
-      return;
-    }
     const destination = getNextPathFromLocation();
     setNextPath(destination);
+    if (!sessionPending && session?.user) {
+      router.replace(pickDestination(session.user as { role?: string[]; accountStatus?: string }, destination));
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
-    if (params.get("error") === "ACCOUNT_RESTRICTED") {
+    const oauthError = params.get("error");
+    const oauthDescription = params.get("error_description") || "";
+    if (/restore your account/i.test(oauthDescription) || (oauthError === "ACCOUNT_RESTRICTED" && !oauthDescription)) {
       router.replace(withNextPath("/account-recovery?blocked=true", destination));
       return;
     }
-    const googleError = params.get("error_description") || params.get("error");
+    const googleError = oauthDescription || oauthError;
     if (googleError) setErrors({ form: googleError });
     setNotices({
       verified: params.get("verified") === "true",
       restored: params.get("restored") === "true",
       checkout: Boolean(destination && destination !== DEFAULT_BUYER_DESTINATION),
     });
-  }, [sessionPending, session, nextPath, router]);
+  }, [sessionPending, session, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,25 +84,46 @@ export default function LoginPage() {
         return;
       }
       if (response.error) {
-        // The server refuses to open a session for a blocked or paused account, so nobody gets in and then gets bounced.
-        if ((response.error as { code?: string }).code === "ACCOUNT_RESTRICTED") {
-          router.replace(withNextPath(`/account-recovery?email=${encodeURIComponent(cleanEmail)}&blocked=true`, nextPath));
+        const errObj = response.error as { code?: string; message?: string };
+        const msg = errObj.message || "";
+        if (errObj.code === "ACCOUNT_RESTRICTED") {
+          // Only automated trust blocks say "restore your account"; admin actions show the restriction directly.
+          if (/restore your account/i.test(msg)) {
+            router.replace(withNextPath(`/account-recovery?email=${encodeURIComponent(cleanEmail)}&blocked=true`, nextPath));
+          } else {
+            setErrors({ form: msg || "Your account is currently restricted." });
+          }
           return;
         }
-        setErrors({ form: "The email or password you entered is incorrect." });
+        if (errObj.code === "EMAIL_NOT_VERIFIED" || /email not verified/i.test(msg)) {
+          await authClient.emailOtp.sendVerificationOtp({ email: cleanEmail, type: "email-verification" }, { headers: await recaptchaHeaders("send_code") }).catch(() => {});
+          router.replace(withNextPath(`/verify-email?email=${encodeURIComponent(cleanEmail)}&sent=true`, nextPath));
+          return;
+        }
+        if (errObj.code === "INVALID_EMAIL_OR_PASSWORD" || !msg) {
+          setErrors({ form: "The email or password you entered is incorrect." });
+        } else {
+          setErrors({ form: msg });
+        }
         return;
       }
-      const user = response.data?.user as { emailVerified?: boolean; isActive?: boolean } | undefined;
-      if (user?.isActive === false) {
+      const signedInUser = response.data?.user as
+        | { emailVerified?: boolean; isActive?: boolean; role?: string[]; accountStatus?: string }
+        | undefined;
+      if (signedInUser?.accountStatus === "pending_accreditation") {
+        router.replace("/accreditation");
+        return;
+      }
+      if (signedInUser?.isActive === false) {
         router.replace(withNextPath(`/account-recovery?email=${encodeURIComponent(cleanEmail)}&blocked=true`, nextPath));
         return;
       }
-      if (!user?.emailVerified) {
+      if (!signedInUser?.emailVerified) {
         await authClient.emailOtp.sendVerificationOtp({ email: cleanEmail, type: "email-verification" }, { headers: await recaptchaHeaders("send_code") });
         router.replace(withNextPath(`/verify-email?email=${encodeURIComponent(cleanEmail)}`, nextPath));
         return;
       }
-      router.replace(nextPath);
+      router.replace(pickDestination(signedInUser, nextPath));
     } catch {
       setErrors({ form: "We could not connect. Check your connection and try again." });
     } finally {
@@ -101,8 +138,16 @@ export default function LoginPage() {
     setErrors({});
     try {
       const response = await authClient.twoFactor.verifyTotp({ code: code.trim() });
-      if (response.error) return setErrors({ code: "That code is invalid or expired." });
-      router.replace(nextPath);
+      if (response.error) {
+        const status = (response.error as { status?: number }).status;
+        return setErrors(
+          status && status >= 500
+            ? { form: "The server could not check your sign-in code. Your two-factor setup may need a reset." }
+            : { code: "That code is invalid or expired." },
+        );
+      }
+      const verifiedUser = (response.data as { user?: { role?: string[]; accountStatus?: string } } | undefined)?.user;
+      router.replace(pickDestination(verifiedUser, nextPath));
     } catch {
       setErrors({ form: "We could not verify the code. Try again." });
     } finally {
@@ -113,7 +158,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title={twoFactorRequired ? "Two-factor verification" : "Sign in to Agrivive"}
-      description={twoFactorRequired ? "Enter your 6-digit authenticator code to proceed." : "Welcome back! Enter your details to reserve fresh produce."}
+      description={twoFactorRequired ? "Enter your 6-digit authenticator code to proceed." : "Welcome back! Enter your details to continue."}
       footer={
         twoFactorRequired ? (
           <button type="button" className="font-semibold text-agrivive-primary underline" onClick={() => { setTwoFactorRequired(false); setCode(""); setErrors({}); }}>
@@ -135,7 +180,7 @@ export default function LoginPage() {
     >
       <AuthAlerts verifiedNotice={notices.verified} restoredNotice={notices.restored} checkoutNotice={notices.checkout} formError={errors.form} />
 
-      {!twoFactorRequired && (
+      {!twoFactorRequired ? (
         <div className="space-y-4">
           <GoogleSignInButton nextPath={nextPath} />
           <div className="flex items-center gap-3 text-xs font-medium text-agrivive-muted">
@@ -144,7 +189,7 @@ export default function LoginPage() {
             <span className="h-px flex-1 bg-agrivive-border/80" />
           </div>
         </div>
-      )}
+      ) : null}
 
       <form onSubmit={twoFactorRequired ? handleTwoFactor : handleSubmit} aria-busy={loading} className="mt-4 space-y-4">
         {twoFactorRequired ? (
@@ -157,7 +202,7 @@ export default function LoginPage() {
               type="email"
               icon={<Mail className="size-4" />}
               autoComplete="email"
-              placeholder="name@example.com"
+              placeholder="email@example.com"
               value={email}
               onChange={(e) => { setEmail(e.target.value); if (errors.email || errors.form) setErrors((prev) => ({ ...prev, email: undefined, form: undefined })); }}
               error={errors.email}
@@ -166,7 +211,7 @@ export default function LoginPage() {
               id="password"
               label="Password"
               autoComplete="current-password"
-              placeholder="••••••••"
+              placeholder="Enter password"
               value={password}
               onChange={(e) => { setPassword(e.target.value); if (errors.password || errors.form) setErrors((prev) => ({ ...prev, password: undefined, form: undefined })); }}
               error={errors.password}

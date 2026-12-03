@@ -54,6 +54,14 @@ export function BuyerSiteHeaderNav({ menuOpen, onCloseMenu, onGreen = false, has
                 </Link>
               );
             })}
+            <Link
+              href="/sellers"
+              className={`pb-1 transition-all ${
+                onGreen ? "border-b-2 border-transparent hover:text-white" : "border-b-2 border-transparent hover:text-agrivive-primary"
+              }`}
+            >
+              Local Stalls
+            </Link>
           </nav>
           {/* Price and distance under 1280px; the navbar shows them above that. */}
           <div className="flex items-center gap-2 xl:hidden">
@@ -85,6 +93,13 @@ export function BuyerSiteHeaderNav({ menuOpen, onCloseMenu, onGreen = false, has
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-400">
               Categories
             </p>
+            <Link
+              href="/sellers"
+              onClick={onCloseMenu}
+              className="flex min-h-11 items-center text-sm font-bold text-agrivive-primary hover:underline"
+            >
+              Local Stalls Directory
+            </Link>
             <Link
               href="/marketplace/overview"
               onClick={onCloseMenu}

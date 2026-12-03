@@ -5,6 +5,7 @@ import { auth } from "..";
 import { OrderError } from "../../../utils/order-types";
 import { readAuthPasswordStatus } from "./auth.password-status";
 import { forgetUserStatus } from "../../../utils/user-status-cache";
+import { isFeatureEnabled } from "../../../utils/feature-flags";
 
 export async function registerOrExpandRole(
   headers: Headers,
@@ -26,19 +27,21 @@ export async function registerOrExpandRole(
     throw new OrderError(400, "Invalid target role");
   }
 
+  const accreditationEnabled = await isFeatureEnabled("accreditation");
+
   const [existing] = await db
     .select({
       id: user.id,
       email: user.email,
       role: user.role,
       isActive: user.isActive,
+      accountStatus: user.accountStatus,
       emailVerified: user.emailVerified,
     })
     .from(user)
     .where(eq(user.email, cleanEmail))
     .limit(1);
 
-  // Scenario 1: New account (0 roles)
   if (!existing) {
     try {
       const response = await auth.api.signUpEmail({
@@ -54,35 +57,48 @@ export async function registerOrExpandRole(
         await db
           .update(user)
           .set({
-            // One account can buy and sell, so a new seller can also reserve from other stalls (never from their own).
             ...(targetRole === "seller" ? { role: ["seller" as const, "buyer" as const] } : {}),
+            ...(accreditationEnabled
+              ? {
+                  accountStatus: "pending_accreditation" as const,
+                  isActive: false,
+                  emailVerified: true,
+                }
+              : {}),
             termsAcceptedAt: new Date(),
             termsVersion: input.termsVersion,
           })
           .where(eq(user.id, response.user.id));
+        forgetUserStatus(response.user.id);
       }
 
       const resAny = response as any;
       return {
         isNewAccount: true,
         roleAdded: false,
+        registrationMode: accreditationEnabled ? ("accreditation" as const) : ("otp" as const),
+        accreditationRequired: accreditationEnabled,
         user: response?.user,
         session: resAny?.session ?? null,
         token: response?.token,
       };
-
     } catch (err: any) {
       if (err instanceof OrderError) throw err;
       throw new OrderError(400, err?.message || "Failed to create account");
     }
   }
 
-  // Scenario 2: Existing account
-  if (!existing.isActive) {
-    throw new OrderError(403, "Account is deactivated");
+  const currentRoles = existing.role ?? [];
+  if (currentRoles.includes("admin") || currentRoles.includes("super_admin")) {
+    throw new OrderError(403, "Administrator accounts cannot add Buyer or Seller roles.");
   }
 
-  const currentRoles = existing.role ?? [];
+  if (existing.accountStatus !== "active" && existing.accountStatus !== "pending_accreditation") {
+    throw new OrderError(403, "Account is restricted or deactivated");
+  }
+  if (existing.accountStatus === "active" && !existing.isActive) {
+    throw new OrderError(403, "Account is deactivated");
+  }
 
   if (currentRoles.includes(targetRole)) {
     throw new OrderError(
@@ -109,10 +125,7 @@ export async function registerOrExpandRole(
   let signInRes: any;
   try {
     signInRes = await auth.api.signInEmail({
-      body: {
-        email: cleanEmail,
-        password: input.password,
-      },
+      body: { email: cleanEmail, password: input.password },
       headers,
     });
   } catch {
@@ -130,15 +143,15 @@ export async function registerOrExpandRole(
     })
     .where(eq(user.id, existing.id));
 
-  // The cached roles are out of date now; the next request must read the new one.
   forgetUserStatus(existing.id);
-
   const updatedRoles = [...currentRoles, targetRole];
 
   return {
     isNewAccount: false,
     roleAdded: true,
     targetRole,
+    registrationMode: accreditationEnabled ? ("accreditation" as const) : ("otp" as const),
+    accreditationRequired: existing.accountStatus === "pending_accreditation",
     user: {
       ...signInRes?.user,
       role: updatedRoles,

@@ -7,6 +7,8 @@ import { ButtonComponent } from "./ButtonComponent";
 import { getStallAddressSuggestion } from "./map-picker/location-address";
 import { MapPickerMap, type MapPickerMapHandle } from "./map-picker/MapPickerMap";
 import { MapPickerFullScreen } from "./map-picker/MapPickerFullScreen";
+import { MapLocationSearch } from "./map-picker/MapLocationSearch";
+import { isInsideDavaoCity, type DavaoLocationResult } from "../utils/davaoLocation";
 import styles from "./map-picker/MapPicker.styles";
 import type { Coordinates } from "./map-picker/types";
 
@@ -32,9 +34,12 @@ export const MapPickerComponent: React.FC<MapPickerComponentProps> = ({
   readOnly = false,
   error,
 }) => {
-  const [selectedCoords, setSelectedCoords] = useState<Coordinates>(
-    initialCoordinates || DAVAO_CITY_COORDINATES,
-  );
+  const safeInitial =
+    initialCoordinates && isInsideDavaoCity(initialCoordinates.latitude, initialCoordinates.longitude)
+      ? initialCoordinates
+      : DAVAO_CITY_COORDINATES;
+  const [selectedCoords, setSelectedCoords] = useState<Coordinates>(safeInitial);
+  const [boundaryError, setBoundaryError] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const [locating, setLocating] = useState(false);
   const mapRef = useRef<MapPickerMapHandle | null>(null);
@@ -43,13 +48,38 @@ export const MapPickerComponent: React.FC<MapPickerComponentProps> = ({
   const onCoordinatesChangeRef = useRef(onCoordinatesChange);
   onCoordinatesChangeRef.current = onCoordinatesChange;
 
-  // A tap or drag on the map places the pin anywhere in the world. The address guess comes a moment later.
+  const snapBackToValidPin = () => {
+    mapRef.current?.panTo(selectedCoords.latitude, selectedCoords.longitude);
+    fullMapRef.current?.panTo(selectedCoords.latitude, selectedCoords.longitude);
+  };
+
+  // Pin placement is restricted to Davao City. Reverse geocoding fills the address a moment later.
   const handleMapCoordinatesChange = async (coordinates: Coordinates) => {
+    if (!isInsideDavaoCity(coordinates.latitude, coordinates.longitude)) {
+      setBoundaryError("Stall location must be inside Davao City.");
+      snapBackToValidPin();
+      return;
+    }
+    setBoundaryError(null);
     setSelectedCoords(coordinates);
     onCoordinatesChangeRef.current?.(coordinates);
     const run = ++addressRun.current;
     const suggestedAddress = await getStallAddressSuggestion(coordinates);
     if (suggestedAddress && run === addressRun.current) onCoordinatesChangeRef.current?.(coordinates, suggestedAddress);
+  };
+
+  const handleSearchSelect = (place: DavaoLocationResult) => {
+    const nextCoords = { latitude: place.latitude, longitude: place.longitude };
+    if (!isInsideDavaoCity(nextCoords.latitude, nextCoords.longitude)) {
+      setBoundaryError("Choose a place inside Davao City.");
+      return;
+    }
+    addressRun.current++;
+    setBoundaryError(null);
+    setSelectedCoords(nextCoords);
+    mapRef.current?.panTo(nextCoords.latitude, nextCoords.longitude);
+    fullMapRef.current?.panTo(nextCoords.latitude, nextCoords.longitude);
+    onCoordinatesChangeRef.current?.(nextCoords, place.displayName);
   };
 
   const closeFullScreen = () => {
@@ -63,23 +93,24 @@ export const MapPickerComponent: React.FC<MapPickerComponentProps> = ({
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(
-          "Location Permission",
-          "You can still tap the map to place your pin.",
-          [{ text: "OK" }],
-        );
+        Alert.alert("Location Permission", "You can still search or tap the map to place your pin in Davao City.", [{ text: "OK" }]);
         return;
       }
 
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const newCoords = {
         latitude: parseFloat(location.coords.latitude.toFixed(6)),
         longitude: parseFloat(location.coords.longitude.toFixed(6)),
       };
 
+      if (!isInsideDavaoCity(newCoords.latitude, newCoords.longitude)) {
+        setBoundaryError("Your current GPS location is outside Davao City. Search or tap inside Davao City instead.");
+        Alert.alert("Outside Davao City", "Only stalls inside Davao City can register on Agrivive. Search for your Davao City market or tap the map.", [{ text: "OK" }]);
+        return;
+      }
+
       addressRun.current++;
+      setBoundaryError(null);
       setSelectedCoords(newCoords);
       mapRef.current?.panTo(newCoords.latitude, newCoords.longitude);
       fullMapRef.current?.panTo(newCoords.latitude, newCoords.longitude);
@@ -87,25 +118,21 @@ export const MapPickerComponent: React.FC<MapPickerComponentProps> = ({
       const suggestedAddress = await getStallAddressSuggestion(newCoords);
       onCoordinatesChangeRef.current?.(newCoords, suggestedAddress);
       if (!suggestedAddress) {
-        Alert.alert(
-          "Address Unavailable",
-          "Your GPS pin is set. Please enter your stall address and a nearby landmark.",
-          [{ text: "OK" }],
-        );
+        Alert.alert("Address Unavailable", "Your GPS pin is set. Please enter your stall address and a nearby landmark.", [{ text: "OK" }]);
       }
     } catch {
-      Alert.alert(
-        "Notice",
-        "Could not detect GPS location. Please tap on the map to place your pin.",
-      );
+      Alert.alert("Notice", "Could not detect GPS location. Please search or tap on the map to place your pin.");
     } finally {
       setLocating(false);
     }
   };
 
+  const displayError = error || boundaryError;
+
   return (
     <View style={styles.container}>
-      <View style={[styles.mapContainer, { height }, error ? styles.mapContainerError : null]}>
+      {!readOnly ? <MapLocationSearch onSelect={handleSearchSelect} /> : null}
+      <View style={[styles.mapContainer, { height }, displayError ? styles.mapContainerError : null]}>
         <MapPickerMap
           ref={mapRef}
           coordinates={selectedCoords}
@@ -118,11 +145,11 @@ export const MapPickerComponent: React.FC<MapPickerComponentProps> = ({
           </Pressable>
         ) : null}
       </View>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {displayError ? <Text style={styles.errorText}>{displayError}</Text> : null}
 
       <View style={styles.footerRow}>
         <View style={styles.coordsInfo}>
-          <Text style={styles.coordsLabel}>Confirmed Pin:</Text>
+          <Text style={styles.coordsLabel}>Confirmed Pin (Davao City):</Text>
           <Text style={styles.coordsValue}>
             {selectedCoords.latitude.toFixed(4)}, {selectedCoords.longitude.toFixed(4)}
           </Text>
@@ -144,8 +171,10 @@ export const MapPickerComponent: React.FC<MapPickerComponentProps> = ({
           visible={fullScreen}
           coordinates={selectedCoords}
           locating={locating}
+          boundaryError={boundaryError}
           mapRef={fullMapRef}
           onCoordinatesChange={handleMapCoordinatesChange}
+          onSearchSelect={handleSearchSelect}
           onUseLocation={handleUseCurrentLocation}
           onClose={closeFullScreen}
         />

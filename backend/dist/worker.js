@@ -29695,8 +29695,130 @@ function pgEnumObjectWithSchema2(enumName, values, schema) {
   });
   return enumInstance;
 }
+// src/db/schema-enums.ts
+var roleEnum = pgEnum2("role", [
+  "seller",
+  "buyer",
+  "admin",
+  "stakeholder",
+  "super_admin"
+]);
+var account_status_enum = pgEnum2("account_status", [
+  "active",
+  "pending_accreditation",
+  "suspended",
+  "blocked",
+  "deactivated"
+]);
+var admin_permission_enum = pgEnum2("admin_permission", [
+  "accreditation.review",
+  "reports.manage",
+  "users.warn",
+  "users.suspend",
+  "users.block"
+]);
+var accreditation_status_enum = pgEnum2("accreditation_status", [
+  "pending",
+  "approved",
+  "rejected"
+]);
+var user_moderation_action_enum = pgEnum2("user_moderation_action", [
+  "warn",
+  "suspend",
+  "lift_suspension",
+  "block",
+  "deactivate",
+  "lift_block"
+]);
+
+// src/db/schema-admin.ts
+var admin_permissions = pgTable("admin_permissions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  adminId: text("admin_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  permission: admin_permission_enum("permission").notNull(),
+  grantedBy: text("granted_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  uniqueIndex("admin_permissions_admin_permission_unique").on(table.adminId, table.permission),
+  index("admin_permissions_admin_idx").on(table.adminId)
+]);
+var system_feature_flags = pgTable("system_feature_flags", {
+  key: text("key").primaryKey(),
+  enabled: boolean("enabled").default(false).notNull(),
+  description: text("description").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => new Date).notNull()
+});
+var user_documents = pgTable("user_documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [index("user_documents_owner_created_idx").on(table.ownerId, table.createdAt)]);
+var accreditation_applications = pgTable("accreditation_applications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  applicantId: text("applicant_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  targetRole: roleEnum("target_role").notNull(),
+  status: accreditation_status_enum("status").default("pending").notNull(),
+  notes: text("notes"),
+  reviewNote: text("review_note"),
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => new Date).notNull()
+}, (table) => [
+  uniqueIndex("accreditation_applications_one_pending_idx").on(table.applicantId, table.targetRole).where(sql`${table.status} = 'pending'`),
+  index("accreditation_applications_status_created_idx").on(table.status, table.createdAt),
+  index("accreditation_applications_applicant_created_idx").on(table.applicantId, table.createdAt)
+]);
+var accreditation_application_documents = pgTable("accreditation_application_documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  applicationId: uuid("application_id").notNull().references(() => accreditation_applications.id, { onDelete: "cascade" }),
+  documentId: uuid("document_id").notNull().references(() => user_documents.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  uniqueIndex("accreditation_app_docs_unique").on(table.applicationId, table.documentId),
+  index("accreditation_app_docs_app_idx").on(table.applicationId)
+]);
+var user_moderation_history = pgTable("user_moderation_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  targetUserId: text("target_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  actorId: text("actor_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  action: user_moderation_action_enum("action").notNull(),
+  reportId: uuid("report_id").references(() => order_reports.id, { onDelete: "set null" }),
+  reason: text("reason").notNull(),
+  durationHours: integer("duration_hours"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  previousStatus: account_status_enum("previous_status").notNull(),
+  newStatus: account_status_enum("new_status").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("user_moderation_history_target_created_idx").on(table.targetUserId, table.createdAt),
+  index("user_moderation_history_report_idx").on(table.reportId)
+]);
+var audit_logs = pgTable("audit_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  actorId: text("actor_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  actorRole: text("actor_role").notNull(),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  metadata: jsonb("metadata").$type().default(sql`'{}'::jsonb`).notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("audit_logs_created_idx").on(table.createdAt),
+  index("audit_logs_actor_created_idx").on(table.actorId, table.createdAt),
+  index("audit_logs_action_created_idx").on(table.action, table.createdAt),
+  index("audit_logs_target_idx").on(table.targetType, table.targetId)
+]);
 // src/db/schema.ts
-var roleEnum = pgEnum2("role", ["seller", "buyer", "admin", "stakeholder"]);
 var notification_device_platform_enum = pgEnum2("notification_device_platform", [
   "android",
   "ios",
@@ -29720,8 +29842,12 @@ var user = pgTable("user", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  phone: text("phone"),
   image: text("image"),
   role: roleEnum().array().default(["buyer"]),
+  accountStatus: account_status_enum("account_status").default("active").notNull(),
+  suspendedUntil: timestamp("suspended_until", { withTimezone: true }),
+  statusReason: text("status_reason"),
   isActive: boolean("is_active").default(true).notNull(),
   lastActiveAt: timestamp("last_active_at", { withTimezone: true }).defaultNow().notNull(),
   twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
@@ -29849,6 +29975,9 @@ var sellers_product = pgTable("sellers_product", {
   vegetableCatalogId: uuid("vegetable_catalog_id").references(() => vegetable_catalog.id, { onDelete: "restrict" }),
   productName: text("product_name").notNull(),
   imagUrl: text("image_url"),
+  description: text("description"),
+  storageTip: text("storage_tip"),
+  bestFor: text("best_for"),
   productPrice: decimal("product_price", { precision: 10, scale: 2 }),
   basePrice: decimal("base_price", { precision: 10, scale: 2 }),
   priceReductionAmount: decimal("price_reduction_amount", { precision: 10, scale: 2 }).default("0").notNull(),
@@ -30109,9 +30238,17 @@ var order_reports = pgTable("order_reports", {
   details: text("details").notNull(),
   status: text("status").default("submitted").notNull(),
   resolution: text("resolution"),
+  adminNotes: text("admin_notes"),
+  assignedAdminId: text("assigned_admin_id").references(() => user.id, { onDelete: "set null" }),
+  reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
-}, (table) => [uniqueIndex("order_reports_order_reporter_unique").on(table.orderId, table.reporterId)]);
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => new Date).notNull()
+}, (table) => [
+  uniqueIndex("order_reports_order_reporter_unique").on(table.orderId, table.reporterId),
+  index("order_reports_subject_status_idx").on(table.subjectId, table.status)
+]);
 var order_report_evidence = pgTable("order_report_evidence", {
   id: uuid("id").defaultRandom().primaryKey(),
   reportId: uuid("report_id").notNull().references(() => order_reports.id, { onDelete: "cascade" }),
@@ -30419,6 +30556,78 @@ var seller_flags = pgTable("seller_flags", {
 }, (table) => [
   uniqueIndex("seller_flags_one_open").on(table.sellerId, table.kind).where(sql`${table.closedAt} is null`),
   index("seller_flags_open_idx").on(table.kind, table.closedAt)
+]);
+var seller_media = pgTable("seller_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mediaType: text("media_type").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("seller_media_seller_order_idx").on(table.sellerId, table.sortOrder, table.createdAt)
+]);
+var listing_media = pgTable("listing_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mediaType: text("media_type").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("listing_media_product_order_idx").on(table.productId, table.sortOrder, table.createdAt),
+  index("listing_media_seller_idx").on(table.sellerId, table.createdAt)
+]);
+var carts = pgTable("carts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  buyerId: text("buyer_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => /* @__PURE__ */ new Date).notNull()
+});
+var cart_items = pgTable("cart_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  cartId: uuid("cart_id").notNull().references(() => carts.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  quantity: decimal("quantity", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => /* @__PURE__ */ new Date).notNull()
+}, (table) => [
+  uniqueIndex("cart_items_cart_product_unique").on(table.cartId, table.productId),
+  index("cart_items_cart_seller_idx").on(table.cartId, table.sellerId)
+]);
+var product_reviews = pgTable("product_reviews", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  orderItemId: uuid("order_item_id").notNull().unique().references(() => ordered_items.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  buyerId: text("buyer_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  rating: smallint("rating").notNull(),
+  review: text("review"),
+  sellerResponse: text("seller_response"),
+  ignoredAt: timestamp("ignored_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+}, (table) => [
+  index("product_reviews_product_created_idx").on(table.productId, table.createdAt),
+  index("product_reviews_order_buyer_idx").on(table.orderId, table.buyerId)
+]);
+var product_review_media = pgTable("product_review_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => product_reviews.id, { onDelete: "cascade" }),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("product_review_media_review_order_idx").on(table.reviewId, table.sortOrder, table.createdAt)
 ]);
 
 // src/utils/order-stock/index.ts
@@ -31814,6 +32023,12 @@ Order: ${notice.orderId}` : ""}`;
   return sent;
 }
 
+// src/utils/user-status-cache/index.ts
+var userStatusCache = new Map;
+function forgetUserStatus(userId) {
+  userStatusCache.delete(userId);
+}
+
 // src/utils/trust/expire-restrictions.ts
 async function expireTrustRestrictions(limit = 100) {
   const now = new Date;
@@ -31829,17 +32044,38 @@ async function expireTrustRestrictions(limit = 100) {
         revokedAt: now,
         revocationReason: "Temporary restriction expired"
       }).where(eq(trust_actions.id, action.id));
-      if (action.sourceOrderId)
+      if (action.sourceOrderId) {
         await queueTrustNotice(tx, {
           noticeKey: `trust-action-expired:${action.actionKey}`,
           recipientId: action.subjectId,
           orderId: action.sourceOrderId,
           kind: "trust_action_expired"
         });
+      }
       return true;
     });
     if (didExpire)
       expired++;
+  }
+  const dueSuspensions = await db.select({ id: user.id }).from(user).where(and(eq(user.accountStatus, "suspended"), isNotNull(user.suspendedUntil), lte(user.suspendedUntil, now))).limit(limit);
+  for (const candidate of dueSuspensions) {
+    const reopened = await db.transaction(async (tx) => {
+      const [locked] = await tx.select({ id: user.id, suspendedUntil: user.suspendedUntil }).from(user).where(and(eq(user.id, candidate.id), eq(user.accountStatus, "suspended"), isNotNull(user.suspendedUntil))).for("update").limit(1);
+      if (!locked?.suspendedUntil || locked.suspendedUntil > now)
+        return false;
+      const openBlocks = await tx.select({ id: trust_actions.id }).from(trust_actions).where(and(eq(trust_actions.subjectId, locked.id), eq(trust_actions.actionType, "blocked"), isNull(trust_actions.revokedAt))).limit(1);
+      await tx.update(user).set({
+        accountStatus: "active",
+        suspendedUntil: null,
+        statusReason: null,
+        isActive: openBlocks.length === 0
+      }).where(eq(user.id, locked.id));
+      return true;
+    });
+    if (reopened) {
+      forgetUserStatus(candidate.id);
+      expired++;
+    }
   }
   return expired;
 }
@@ -74623,6 +74859,10 @@ async function sendClosingSoonNotices(limit = 500) {
 
 // src/utils/pickup/qr-window.ts
 var AUTO_CONFIRM_HOURS = 3;
+
+// src/utils/listing-media/index.ts
+var MAX_LISTING_IMAGE_BYTES = 15 * 1024 * 1024;
+var MAX_LISTING_VIDEO_BYTES = 50 * 1024 * 1024;
 
 // src/modules/pickup/services/pickup.order.confirm.ts
 async function confirmOrderRow(tx, orderId, mode, sellerId) {

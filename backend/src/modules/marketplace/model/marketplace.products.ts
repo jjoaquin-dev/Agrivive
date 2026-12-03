@@ -18,6 +18,13 @@ export const marketplaceUnit = t.Union([
   t.Literal("pile"),
 ]);
 
+export const marketplaceSortBy = t.Union([
+  t.Literal("recommended"),
+  t.Literal("lowest_price"),
+  t.Literal("newest"),
+  t.Literal("nearest"),
+]);
+
 export const marketplaceProductsQuery = t.Object({
   sellerId: t.Optional(t.String({ minLength: 1, maxLength: 128 })),
   search: t.Optional(t.String({ maxLength: 120 })),
@@ -30,6 +37,7 @@ export const marketplaceProductsQuery = t.Object({
   latitude: t.Optional(t.Numeric({ minimum: -90, maximum: 90 })),
   longitude: t.Optional(t.Numeric({ minimum: -180, maximum: 180 })),
   radiusKm: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
+  sortBy: t.Optional(marketplaceSortBy),
   limit: t.Optional(t.Integer({ minimum: 1, maximum: 50 })),
   cursor: t.Optional(t.String({ maxLength: 300 })),
 });

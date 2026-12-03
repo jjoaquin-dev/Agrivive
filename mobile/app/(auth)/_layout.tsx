@@ -60,6 +60,10 @@ export default function AuthLayout() {
         name="password-setup"
         options={{ title: "Set Password", headerBackVisible: false }}
       />
+      <Stack.Screen
+        name="accreditation"
+        options={{ headerShown: false, gestureEnabled: false }}
+      />
     </Stack>
     </>
   );

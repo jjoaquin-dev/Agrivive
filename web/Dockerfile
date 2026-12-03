@@ -8,11 +8,9 @@ RUN bun install --frozen-lockfile
 COPY . .
 
 ARG NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_RECAPTCHA_SITE_KEY
-ENV NEXT_PUBLIC_RECAPTCHA_SITE_KEY=$NEXT_PUBLIC_RECAPTCHA_SITE_KEY
 
-RUN bun run build
+RUN --mount=type=secret,id=web_env,target=/app/.env,required=false bun run build
 
 FROM oven/bun:1.4.4-slim
 

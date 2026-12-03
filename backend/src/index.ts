@@ -9,6 +9,9 @@ import openapi from "@elysia/openapi";
 import { sellerRoute } from "./modules/seller";
 import { buyerRoute } from "./modules/buyer";
 import { adminRoute } from "./modules/admin";
+import { superAdminRoute } from "./modules/super-admin";
+import { documentsRoute } from "./modules/documents";
+import { accreditationRoute } from "./modules/accreditation";
 import { pickupRoute } from "./modules/pickup";
 import { marketplaceRoute } from "./modules/marketplace";
 import { stakeholderRoute } from "./modules/stakeholder";
@@ -62,6 +65,9 @@ const app = new Elysia()
   .use(buyerRoute)
   .use(sellerRoute)
   .use(adminRoute)
+  .use(superAdminRoute)
+  .use(documentsRoute)
+  .use(accreditationRoute)
   .use(marketplaceRoute)
   .use(stakeholderRoute)
   .use(conversationsRoute)

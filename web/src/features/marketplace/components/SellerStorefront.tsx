@@ -13,8 +13,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer } from "@/src/components/PageContainer";
 import { ApiError, isAbortError } from "@/src/lib/api";
 import { getMarketplaceSeller, listMarketplaceProducts } from "../api/marketplace";
-import type { MarketplaceProduct, MarketplaceSellerProfile } from "../types";
+import type { MarketplaceProduct, MarketplaceSellerProfile, MarketplaceSortBy } from "../types";
 import { ProductCard } from "./ProductCard";
+import { SellerProductsToolbar } from "./SellerProductsToolbar";
+import { SellerReviewsSection } from "./SellerReviewsSection";
+import { SellerStallMediaGallery } from "./SellerStallMediaGallery";
 import { SellerStorefrontHeader } from "./SellerStorefrontHeader";
 
 function StorefrontLoading() {
@@ -32,11 +35,12 @@ function StorefrontLoading() {
 }
 
 export function SellerStorefront() {
-  const params = useParams<{ id: string }>();
-  const sellerId = params?.id ?? "";
+  const sellerId = useParams<{ id: string }>()?.id ?? "";
   const [seller, setSeller] = useState<MarketplaceSellerProfile | null>(null);
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [sortBy, setSortBy] = useState<MarketplaceSortBy>("newest");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +49,13 @@ export function SellerStorefront() {
   const loadMoreController = useRef<AbortController | null>(null);
   const loadedSellerId = useRef<string | null>(null);
 
+  const buildQuery = useCallback((cursor?: string) => {
+    const query = new URLSearchParams({ sellerId, limit: "12", sortBy });
+    if (categoryFilter) query.set("productType", categoryFilter);
+    if (cursor) query.set("cursor", cursor);
+    return query;
+  }, [categoryFilter, sellerId, sortBy]);
+
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -52,17 +63,8 @@ export function SellerStorefront() {
     setLoadingMore(false);
     setError("");
     setLoadMoreError("");
-    if (loadedSellerId.current !== sellerId) {
-      setSeller(null);
-      setProducts([]);
-      setNextCursor(null);
-      loadedSellerId.current = sellerId;
-    }
-    const query = new URLSearchParams({ sellerId, limit: "12" });
-    Promise.all([
-      getMarketplaceSeller(sellerId, controller.signal),
-      listMarketplaceProducts(query, controller.signal),
-    ])
+    if (loadedSellerId.current !== sellerId) { setSeller(null); setProducts([]); setNextCursor(null); loadedSellerId.current = sellerId; }
+    Promise.all([getMarketplaceSeller(sellerId, controller.signal), listMarketplaceProducts(buildQuery(), controller.signal)])
       .then(([sellerResult, listingResult]) => {
         if (!active) return;
         setSeller(sellerResult);
@@ -71,30 +73,18 @@ export function SellerStorefront() {
       })
       .catch((reason: unknown) => {
         if (!active || isAbortError(reason)) return;
-        if (reason instanceof ApiError && reason.status === 404) {
-          setSeller(null);
-          setProducts([]);
-          setNextCursor(null);
-        }
+        if (reason instanceof ApiError && reason.status === 404) { setSeller(null); setProducts([]); setNextCursor(null); }
         setError(reason instanceof ApiError ? reason.message : "We could not load this seller page.");
       })
       .finally(() => { if (active) setLoading(false); });
-    return () => {
-      active = false;
-      controller.abort();
-      loadMoreController.current?.abort();
-      loadMoreController.current = null;
-    };
-  }, [sellerId, retryKey]);
+    return () => { active = false; controller.abort(); loadMoreController.current?.abort(); loadMoreController.current = null; };
+  }, [buildQuery, sellerId, retryKey]);
 
-  // A listing was added, sold out, or its price or stock changed: refresh this page quietly.
-  // Skipped after "load more", so the list the buyer scrolled through is not cut back to the first page.
   const productsShown = useRef(0);
   productsShown.current = products.length;
   const refreshQuietly = useCallback(() => {
     if (!sellerId || productsShown.current > 12) return;
-    const query = new URLSearchParams({ sellerId, limit: "12" });
-    Promise.all([getMarketplaceSeller(sellerId), listMarketplaceProducts(query)])
+    Promise.all([getMarketplaceSeller(sellerId), listMarketplaceProducts(buildQuery())])
       .then(([sellerResult, listingResult]) => {
         if (productsShown.current > 12) return;
         setSeller(sellerResult);
@@ -102,7 +92,7 @@ export function SellerStorefront() {
         setNextCursor(listingResult.nextCursor);
       })
       .catch(() => {});
-  }, [sellerId]);
+  }, [buildQuery, sellerId]);
   useLiveEvent(refreshQuietly, { enabled: Boolean(seller) && !loading, feed: true, match: (event) => event.type === "marketplace.changed" });
 
   async function loadMore() {
@@ -111,20 +101,14 @@ export function SellerStorefront() {
     loadMoreController.current = controller;
     setLoadingMore(true);
     setLoadMoreError("");
-    const query = new URLSearchParams({ sellerId, cursor: nextCursor, limit: "12" });
     try {
-      const result = await listMarketplaceProducts(query, controller.signal);
+      const result = await listMarketplaceProducts(buildQuery(nextCursor), controller.signal);
       setProducts((current) => [...current, ...result.products]);
       setNextCursor(result.nextCursor);
     } catch (reason) {
-      if (!isAbortError(reason)) {
-        setLoadMoreError(reason instanceof ApiError ? reason.message : "We could not load more products.");
-      }
+      if (!isAbortError(reason)) setLoadMoreError(reason instanceof ApiError ? reason.message : "We could not load more products.");
     } finally {
-      if (loadMoreController.current === controller) {
-        loadMoreController.current = null;
-        setLoadingMore(false);
-      }
+      if (loadMoreController.current === controller) { loadMoreController.current = null; setLoadingMore(false); }
     }
   }
 
@@ -133,43 +117,55 @@ export function SellerStorefront() {
   return (
     <main className="min-h-[calc(100vh-72px)] bg-background py-6 text-foreground sm:py-8 lg:py-10">
       <PageContainer>
-        <div>
-          <Breadcrumbs items={[{ label: "Marketplace", href: "/marketplace" }, { label: seller?.shopName ?? "Stall" }]} />
-        </div>
+        <Breadcrumbs items={[
+          { label: "Marketplace", href: "/marketplace" },
+          { label: "Sellers", href: "/sellers" },
+          { label: seller?.shopName ?? "Stall" },
+        ]} />
 
         {!seller ? (
           <Alert variant="destructive" className="mt-6">
             <AlertTitle>Seller page could not load</AlertTitle>
             <AlertDescription>{error || "We could not find this seller."}</AlertDescription>
-            <Button type="button" variant="outline" className="mt-3" onClick={() => setRetryKey((current) => current + 1)}>
-              Try again
-            </Button>
+            <Button type="button" variant="outline" className="mt-3" onClick={() => setRetryKey((current) => current + 1)}>Try again</Button>
           </Alert>
         ) : (
           <>
-            {error ? <Alert variant="destructive" className="mt-5"><AlertTitle>Seller page could not refresh</AlertTitle>
-              <AlertDescription>Showing the last seller details we loaded. Availability may have changed.</AlertDescription>
-              <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => setRetryKey((current) => current + 1)}>Try again</Button>
-            </Alert> : null}
-            <SellerStorefrontHeader seller={seller} />
+            {error ? (
+              <Alert variant="destructive" className="mt-5">
+                <AlertTitle>Seller page could not refresh</AlertTitle>
+                <AlertDescription>Showing the last seller details we loaded. Availability may have changed.</AlertDescription>
+                <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => setRetryKey((current) => current + 1)}>Try again</Button>
+              </Alert>
+            ) : null}
+
+            <SellerStorefrontHeader seller={seller} productCount={products.length} />
+            <SellerStallMediaGallery media={seller.media} shopName={seller.shopName} />
             {loading ? <p role="status" className="mt-3 text-sm text-muted-foreground">Updating seller details…</p> : null}
 
             <section aria-labelledby="seller-products-heading" className="pt-8">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 id="seller-products-heading" className="font-heading text-2xl font-bold">Available products</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{products.length} products shown</p>
-                </div>
-              </div>
+              <SellerProductsToolbar
+                count={products.length}
+                categoryFilter={categoryFilter}
+                sortBy={sortBy}
+                onCategoryChange={setCategoryFilter}
+                onSortChange={setSortBy}
+              />
 
               {products.length === 0 ? (
                 <Empty className="border-y py-10">
                   <EmptyHeader>
                     <EmptyMedia variant="icon"><Store /></EmptyMedia>
-                    <EmptyTitle>No available products yet</EmptyTitle>
-                    <EmptyDescription>This seller has no produce for sale right now. Browse the marketplace to find other local sellers.</EmptyDescription>
+                    <EmptyTitle>No matching products</EmptyTitle>
+                    <EmptyDescription>
+                      {categoryFilter ? "No listings match that category at this stall right now." : "This seller has no produce for sale right now. Browse the marketplace to find other local sellers."}
+                    </EmptyDescription>
                   </EmptyHeader>
-                  <Button render={<Link href="/marketplace" />} nativeButton={false}>Browse marketplace</Button>
+                  {categoryFilter ? (
+                    <Button type="button" variant="outline" onClick={() => setCategoryFilter("")} className="min-h-11">Show all categories</Button>
+                  ) : (
+                    <Button render={<Link href="/marketplace" />} nativeButton={false}>Browse marketplace</Button>
+                  )}
                 </Empty>
               ) : (
                 <>
@@ -193,6 +189,8 @@ export function SellerStorefront() {
                 </>
               )}
             </section>
+
+            <SellerReviewsSection sellerId={seller.id} />
           </>
         )}
       </PageContainer>

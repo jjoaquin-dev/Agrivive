@@ -2,12 +2,9 @@ import React from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { ArrowUpDown, Search, X } from "lucide-react-native";
 import { colors, fonts, radii, spacing } from "../../../theme";
-import { surface } from "../../../theme/surface";
 
 interface MessagesHeaderProps {
   unreadCount: number;
-  searchOpen: boolean;
-  onToggleSearch: () => void;
   searchQuery: string;
   onChangeSearchQuery: (query: string) => void;
   onOpenSort: () => void;
@@ -18,8 +15,6 @@ interface MessagesHeaderProps {
 
 export function MessagesHeader({
   unreadCount,
-  searchOpen,
-  onToggleSearch,
   searchQuery,
   onChangeSearchQuery,
   onOpenSort,
@@ -27,7 +22,7 @@ export function MessagesHeader({
   onMarkAllRead,
   isMarkingAllRead,
 }: MessagesHeaderProps) {
-  const subtitle = unreadCount > 0 ? `${unreadCount} unread` : "No unread messages";
+  const subtitle = unreadCount > 0 ? `${unreadCount} unread` : "All caught up";
 
   return (
     <View style={styles.header}>
@@ -44,10 +39,10 @@ export function MessagesHeader({
                   disabled={isMarkingAllRead}
                   accessibilityRole="button"
                   accessibilityLabel="Mark all conversations as read"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
                 >
                   <Text style={styles.markReadText}>
-                    {isMarkingAllRead ? "Marking..." : "Mark All as Read"}
+                    {isMarkingAllRead ? "Marking..." : "Mark all read"}
                   </Text>
                 </Pressable>
               </>
@@ -55,51 +50,40 @@ export function MessagesHeader({
           </View>
         </View>
 
-        <View style={styles.actionRow}>
-          <Pressable
-            onPress={onToggleSearch}
-            accessibilityRole="button"
-            accessibilityLabel="Search chats"
-            style={[styles.iconButton, searchOpen && styles.iconButtonActive]}
-          >
-            <Search size={18} color={searchOpen ? colors.primary : colors.text} />
-          </Pressable>
-
-          <Pressable
-            onPress={onOpenSort}
-            accessibilityRole="button"
-            accessibilityLabel="Sort chats"
-            style={[styles.iconButton, hasCustomSort && styles.iconButtonActive]}
-          >
-            <ArrowUpDown size={18} color={hasCustomSort ? colors.primary : colors.text} />
-            {hasCustomSort ? <View style={styles.sortDot} /> : null}
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={onOpenSort}
+          accessibilityRole="button"
+          accessibilityLabel="Sort chats"
+          style={({ pressed }) => [styles.sortButton, hasCustomSort && styles.sortButtonActive, pressed && styles.pressed]}
+        >
+          <ArrowUpDown size={18} color={hasCustomSort ? colors.primaryPressed : colors.text} />
+          {hasCustomSort ? <View style={styles.sortDot} /> : null}
+        </Pressable>
       </View>
 
-      {searchOpen && (
-        <View style={styles.searchBar}>
-          <Search size={16} color={colors.textMuted} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={onChangeSearchQuery}
-            placeholder="Search name, produce or message"
-            placeholderTextColor={colors.textMuted}
-            style={styles.searchInput}
-            autoFocus
-          />
-          {searchQuery ? (
-            <Pressable
-              onPress={() => onChangeSearchQuery("")}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <X size={16} color={colors.textMuted} />
-            </Pressable>
-          ) : null}
-        </View>
-      )}
+      <View style={styles.searchBar}>
+        <Search size={17} color={colors.textMuted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={onChangeSearchQuery}
+          placeholder="Search buyer, produce, or message"
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel="Search conversations"
+          style={styles.searchInput}
+          returnKeyType="search"
+        />
+        {searchQuery ? (
+          <Pressable
+            onPress={() => onChangeSearchQuery("")}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={styles.clearBtn}
+          >
+            <X size={16} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -109,7 +93,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.base,
     paddingTop: spacing.xs,
     paddingBottom: spacing.sm,
-    backgroundColor: surface.page,
+    backgroundColor: colors.surface,
   },
   topRow: {
     flexDirection: "row",
@@ -119,8 +103,8 @@ const styles = StyleSheet.create({
   titleColumn: { flex: 1 },
   title: {
     fontFamily: fonts.heading.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 26,
+    lineHeight: 32,
     color: colors.text,
   },
   subtitleRow: {
@@ -143,38 +127,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.primary,
   },
-  actionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  iconButton: {
+  sortButton: {
     width: 44,
     height: 44,
-    borderRadius: 24,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  iconButtonActive: {
+  sortButtonActive: {
     backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
   },
+  pressed: { opacity: 0.75 },
   sortDot: {
     position: "absolute",
-    top: 10,
-    right: 10,
+    top: 9,
+    right: 9,
     width: 6,
     height: 6,
-    borderRadius: 4,
+    borderRadius: 3,
     backgroundColor: colors.primary,
   },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "#E5E2DA",
     borderRadius: radii.full,
     paddingHorizontal: spacing.md,
     height: 44,
@@ -186,5 +169,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.text,
     padding: 0,
+  },
+  clearBtn: {
+    width: 28,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

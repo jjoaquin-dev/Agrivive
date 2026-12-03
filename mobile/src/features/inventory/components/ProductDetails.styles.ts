@@ -3,6 +3,11 @@ import { colors, fonts, radii, shadows, spacing, typography } from "../../../the
 
 export const styles = StyleSheet.create({
   photoCard: { height: 180, borderRadius: radii.card, overflow: "hidden", backgroundColor: "#F6F5F1", borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  mediaStrip: { gap: spacing.sm },
+  mediaSlide: { width: 260, position: "relative" },
+  videoPlaceholder: { flex: 1, width: "100%", alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted },
+  mediaBadge: { position: "absolute", right: 10, bottom: 10, backgroundColor: "rgba(20, 35, 26, 0.78)", borderRadius: radii.full, paddingHorizontal: 10, paddingVertical: 3 },
+  mediaBadgeText: { fontFamily: fonts.body.semiBold, fontSize: 11, color: colors.white },
   photo: { width: "100%", height: "100%", resizeMode: "cover" },
   photoEmpty: { ...typography.label, color: colors.textMuted, marginTop: spacing.sm },
   card: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, padding: spacing.base, ...shadows.card },

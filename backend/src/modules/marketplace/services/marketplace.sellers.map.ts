@@ -2,6 +2,7 @@ import { and, asc, count, eq, gt, gte, ilike, isNotNull, isNull, lte, or, sql } 
 import { db } from "../../../db";
 import { order_reviews, sellers_product, sellers_profile, user, vegetable_catalog } from "../../../db/schema";
 import { reviewCounts } from "../../../utils/trust/review-counts";
+import { DAVAO_CITY_BOUNDS } from "../../../utils/davao-location";
 import { OrderError } from "../../../utils/order-types";
 import { getAvatarDisplayUrl } from "../../../utils/s3-avatar";
 import { marketplaceDistanceExpression } from "./marketplace.distance";
@@ -61,6 +62,10 @@ export async function listMarketplaceSellersMap(query: MarketplaceSellersMapQuer
     ...locationConditions,
     isNotNull(sellers_profile.latitude),
     isNotNull(sellers_profile.longitude),
+    gte(sellers_profile.latitude, DAVAO_CITY_BOUNDS.minLat),
+    lte(sellers_profile.latitude, DAVAO_CITY_BOUNDS.maxLat),
+    gte(sellers_profile.longitude, DAVAO_CITY_BOUNDS.minLng),
+    lte(sellers_profile.longitude, DAVAO_CITY_BOUNDS.maxLng),
   ];
 
   const sellerRatings = db

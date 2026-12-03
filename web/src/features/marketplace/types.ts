@@ -21,9 +21,12 @@ export type MarketplaceSeller = {
   latitude: number | null;
   longitude: number | null;
   distanceKm: number | null;
+  rating?: string | null;
+  reviewCount?: number;
   /** Away: the seller cannot reply right now. Orders and pickup times stay as they are. */
   away?: boolean;
   closedToday?: boolean;
+  openNow?: boolean | null;
   trustedSeller?: boolean;
 };
 
@@ -47,21 +50,45 @@ export type MarketplaceSellerMapResponse = {
   unmappedSellerCount: number;
 };
 
+export type ListingMediaItem = {
+  id: string;
+  mediaType: "image" | "video";
+  contentType: string;
+  sizeBytes?: number;
+  sortOrder: number;
+  displayUrl: string | null;
+  createdAt?: string;
+};
+
+export type MarketplaceSortBy = "recommended" | "lowest_price" | "newest" | "nearest";
+
 export type MarketplaceSellerProfile = Pick<
   MarketplaceSeller,
   "id" | "shopName" | "detailAddress" | "pickupInstructions" | "latitude" | "longitude"
 > & {
+  ownerName?: string;
   image: string | null;
   openingHours?: { weekday: number; isClosed: boolean; opensMinute: number; closesMinute: number }[];
+  media?: ListingMediaItem[];
+  rating?: { average: string | null; count: number };
 };
 
 export type MarketplaceProduct = {
   id: string;
   productName: string;
   imageUrl: string | null;
+  mediaCount?: number;
+  media?: ListingMediaItem[];
+  description?: string | null;
+  storageTip?: string | null;
+  bestFor?: string | null;
   productPrice: string | number;
   basePrice?: string | number | null;
+  priceReductionAmount?: string | number | null;
+  priceReductionEnabled?: boolean;
+  nextPriceReductionAt?: string | null;
   productQty: string | number;
+  originalQty?: string | number | null;
   scalingType: MarketplaceUnit;
   productType: MarketplaceProductType;
   availability: "available" | "sold_out";
@@ -146,9 +173,32 @@ export type ProductReviewItem = {
   rating: number;
   review: string | null;
   photoUrl: string | null;
+  photoUrls?: string[];
   sellerResponse: string | null;
   createdAt: string;
   buyerName: string;
+};
+
+export type ProductItemReview = {
+  id: string;
+  orderId: string;
+  orderItemId: string;
+  productId: string;
+  rating: number;
+  review: string | null;
+  photos: { id: string; url: string }[];
+  photoUrls: string[];
+  sellerResponse: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  editableUntil: string;
+};
+
+export type ProductReviewEligibility = {
+  canReview: boolean;
+  eligibleOrderItemId: string | null;
+  eligibleOrderId: string | null;
+  existingReview: ProductItemReview | null;
 };
 
 export type ProductReviewsResponse = {

@@ -1,8 +1,10 @@
 /**
- * Live events hub (API process only). Sockets join a user channel (signed in), up to
- * `maxProductWatches` product channels, and optionally the marketplace feed channel. Events carry ids only; clients reload through the REST API,
- * which still checks access, so a socket never receives data it could not already read.
+ * Live events hub (API process only). Sockets join a user channel (signed in), admin channel (active admin/super_admin),
+ * up to `maxProductWatches` product channels, and optionally the marketplace feed channel. Events carry IDs only;
+ * clients reload through the REST API, which enforces role and permission checks.
  */
+import type { LiveSocketIdentity } from "./socket-user";
+
 export type LiveSocket = { send: (data: string) => unknown };
 
 /** The message the database triggers send on the "agrivive_live" channel. */
@@ -12,15 +14,22 @@ export type LiveNotice =
   | { k: "notice"; u: string; kind?: string }
   | { k: "message"; id: string; b: string; s: string }
   | { k: "convo"; id: string; u: string }
+  | { k: "accreditation"; id: string; u: string }
+  | { k: "report"; id: string }
+  | { k: "user"; u: string }
+  | { k: "admin_perm"; u: string }
+  | { k: "feature"; key: string }
+  | { k: "audit"; id: string }
   | { k: "outbox"; t: number };
 
 export const maxProductWatches = 20;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const userSockets = new Map<string, Set<LiveSocket>>();
+const adminSockets = new Set<LiveSocket>();
 const productSockets = new Map<string, Set<LiveSocket>>();
 const feedSockets = new Set<LiveSocket>();
-const socketState = new WeakMap<object, { userId: string | null; products: Set<string>; feed: boolean }>();
+const socketState = new WeakMap<object, { userId: string | null; isAdmin: boolean; products: Set<string>; feed: boolean }>();
 
 function join(map: Map<string, Set<LiveSocket>>, key: string, socket: LiveSocket) {
   let set = map.get(key);
@@ -34,15 +43,19 @@ function leave(map: Map<string, Set<LiveSocket>>, key: string, socket: LiveSocke
   if (set?.size === 0) map.delete(key);
 }
 
-export function addLiveSocket(socket: object & LiveSocket, userId: string | null) {
-  socketState.set(socket, { userId, products: new Set(), feed: false });
+export function addLiveSocket(socket: object & LiveSocket, identity: LiveSocketIdentity | null) {
+  const userId = identity?.userId ?? null;
+  const isAdmin = Boolean(identity?.isAdmin || identity?.isSuperAdmin);
+  socketState.set(socket, { userId, isAdmin, products: new Set(), feed: false });
   if (userId) join(userSockets, userId, socket);
+  if (isAdmin) adminSockets.add(socket);
 }
 
 export function removeLiveSocket(socket: object & LiveSocket) {
   const state = socketState.get(socket);
   if (!state) return;
   if (state.userId) leave(userSockets, state.userId, socket);
+  if (state.isAdmin) adminSockets.delete(socket);
   for (const productId of state.products) leave(productSockets, productId, socket);
   feedSockets.delete(socket);
   socketState.delete(socket);
@@ -106,11 +119,12 @@ export function dispatchLiveNotice(notice: LiveNotice) {
     const payload = JSON.stringify({ type: "order.changed", orderId: notice.id });
     sendTo(userSockets.get(notice.b), payload, sent);
     sendTo(userSockets.get(notice.s), payload, sent);
+    sendTo(adminSockets, payload, sent);
   } else if (notice.k === "product") {
     const payload = JSON.stringify({ type: "product.changed", productId: notice.id });
     sendTo(productSockets.get(notice.id), payload, sent);
     sendTo(userSockets.get(notice.s), payload, sent);
-    // Anyone looking at the marketplace list reloads it (listings added, sold out, or a new stock or price).
+    sendTo(adminSockets, payload, sent);
     sendTo(feedSockets, JSON.stringify({ type: "marketplace.changed" }), new Set());
   } else if (notice.k === "notice") {
     sendTo(userSockets.get(notice.u), JSON.stringify({ type: "notice.created", kind: notice.kind ?? null }), sent);
@@ -120,5 +134,25 @@ export function dispatchLiveNotice(notice: LiveNotice) {
     const payload = JSON.stringify({ type: "message.created", conversationId: notice.id });
     sendTo(userSockets.get(notice.b), payload, sent);
     sendTo(userSockets.get(notice.s), payload, sent);
+  } else if (notice.k === "accreditation") {
+    const payload = JSON.stringify({ type: "accreditation.changed", applicationId: notice.id });
+    sendTo(userSockets.get(notice.u), payload, sent);
+    sendTo(adminSockets, payload, sent);
+  } else if (notice.k === "report") {
+    sendTo(adminSockets, JSON.stringify({ type: "report.changed", reportId: notice.id }), sent);
+  } else if (notice.k === "user") {
+    const payload = JSON.stringify({ type: "user.changed", userId: notice.u });
+    sendTo(userSockets.get(notice.u), payload, sent);
+    sendTo(adminSockets, payload, sent);
+  } else if (notice.k === "admin_perm") {
+    const payload = JSON.stringify({ type: "admin.changed", adminId: notice.u });
+    sendTo(userSockets.get(notice.u), payload, sent);
+    sendTo(adminSockets, payload, sent);
+  } else if (notice.k === "feature") {
+    const payload = JSON.stringify({ type: "feature.changed", key: notice.key });
+    sendTo(adminSockets, payload, sent);
+    for (const set of userSockets.values()) sendTo(set, payload, sent);
+  } else if (notice.k === "audit") {
+    sendTo(adminSockets, JSON.stringify({ type: "audit.changed", auditId: notice.id }), sent);
   }
 }

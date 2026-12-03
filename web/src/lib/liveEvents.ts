@@ -9,7 +9,13 @@ export type LiveEvent =
   | { type: "notice.created"; kind: string | null }
   | { type: "message.created"; conversationId: string }
   | { type: "conversation.updated"; conversationId: string }
-  | { type: "marketplace.changed" };
+  | { type: "marketplace.changed" }
+  | { type: "accreditation.changed"; applicationId: string }
+  | { type: "report.changed"; reportId: string }
+  | { type: "user.changed"; userId: string }
+  | { type: "admin.changed"; adminId: string }
+  | { type: "feature.changed"; key: string }
+  | { type: "audit.changed"; auditId: string };
 
 type Listener = {
   handler: (event: LiveEvent) => void;

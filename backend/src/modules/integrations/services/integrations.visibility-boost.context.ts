@@ -3,6 +3,7 @@ import { db } from "../../../db";
 import { fb_post_logs, listing_cycles, seller_visibility_boosts, sellers_product, sellers_profile, user } from "../../../db/schema";
 import { OrderError } from "../../../utils/order-types";
 import { finishBoostFollowUp } from "./integrations.visibility-boost.follow-up.finish";
+import { listSocialProductMedia } from "./integrations.social-media-list";
 
 function publicUrl(base: string | undefined, path: string) {
   const origin = base?.trim().replace(/\/$/, "");
@@ -48,10 +49,15 @@ export async function getVisibilityBoostContext(boostId: string) {
   if (row.status !== "queued" && row.status !== "sent") {
     throw new OrderError(409, "Visibility boost is not ready for posting");
   }
-  if (!row.imageUrl || !row.productActive || !row.marketable || !row.sellerActive ||
+  if (!row.productActive || !row.marketable || !row.sellerActive ||
     !row.sellerVerified || !row.sellerRoles?.includes("seller") || Number(row.quantity ?? 0) <= 0 ||
     Number(row.price ?? 0) <= 0 || !row.sellerName.trim() || !row.shopName.trim()) {
     throw new OrderError(409, "Listing facts are no longer complete for posting");
+  }
+  const apiBase = process.env.SOCIAL_PUBLIC_API_URL ?? process.env.BETTER_AUTH_URL;
+  const media = await listSocialProductMedia(row.productId, apiBase);
+  if (media.length === 0) {
+    throw new OrderError(409, "Listing media is missing for social posting");
   }
 
   const [cycle] = await db.select({ id: listing_cycles.id }).from(listing_cycles).where(and(
@@ -72,7 +78,7 @@ export async function getVisibilityBoostContext(boostId: string) {
     gte(fb_post_logs.postedAt, row.boostCreatedAt),
   )).limit(1);
 
-  const apiBase = process.env.SOCIAL_PUBLIC_API_URL ?? process.env.BETTER_AUTH_URL;
+  const primaryImage = media.find((m) => m.mediaType === "image")?.url ?? media[0]!.url;
   return {
     boostId: row.boostId,
     reason: row.reason,
@@ -85,7 +91,8 @@ export async function getVisibilityBoostContext(boostId: string) {
       unit: row.unit,
       price: Number(row.price),
       quantity: Number(row.quantity),
-      imageUrl: publicUrl(apiBase, `/integrations/media/social-products/${row.productId}`),
+      imageUrl: primaryImage,
+      media,
       listingUrl: publicUrl(process.env.WEB_APP_URL, `/marketplace/${row.productId}`),
     },
     seller: {
