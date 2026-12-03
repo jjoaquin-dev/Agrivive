@@ -41,6 +41,22 @@ describe("normalizeUploadedVideo", () => {
       expect(resMp4.detected).toEqual({ mediaType: "video", contentType: "video/mp4", ext: "mp4" });
       expect(resMp4.buffer).toBe(mp4Buf);
 
+      // Verify container fallback when ffmpeg/ffprobe are unavailable (e.g., CI runners).
+      const prevPath = process.env.PATH;
+      try {
+        process.env.PATH = "";
+        const fallbackOk = await normalizeUploadedVideo(mp4Buf, { mediaType: "video", contentType: "video/mp4", ext: "mp4" });
+        expect(fallbackOk.buffer).toBe(mp4Buf);
+        await expect(
+          normalizeUploadedVideo(
+            Buffer.from("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00not-a-real-stream", "latin1"),
+            { mediaType: "video", contentType: "video/mp4", ext: "mp4" },
+          ),
+        ).rejects.toThrow();
+      } finally {
+        process.env.PATH = prevPath;
+      }
+
       const movBuf = await readFile(movOut);
       const resMov = await normalizeUploadedVideo(movBuf, { mediaType: "video", contentType: "video/quicktime", ext: "mov" });
       expect(resMov.detected).toEqual({ mediaType: "video", contentType: "video/mp4", ext: "mp4" });

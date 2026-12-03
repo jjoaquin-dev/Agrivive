@@ -30557,6 +30557,78 @@ var seller_flags = pgTable("seller_flags", {
   uniqueIndex("seller_flags_one_open").on(table.sellerId, table.kind).where(sql`${table.closedAt} is null`),
   index("seller_flags_open_idx").on(table.kind, table.closedAt)
 ]);
+var seller_media = pgTable("seller_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mediaType: text("media_type").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("seller_media_seller_order_idx").on(table.sellerId, table.sortOrder, table.createdAt)
+]);
+var listing_media = pgTable("listing_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  productId: uuid("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  mediaType: text("media_type").notNull(),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("listing_media_product_order_idx").on(table.productId, table.sortOrder, table.createdAt),
+  index("listing_media_seller_idx").on(table.sellerId, table.createdAt)
+]);
+var carts = pgTable("carts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  buyerId: text("buyer_id").notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => /* @__PURE__ */ new Date).notNull()
+});
+var cart_items = pgTable("cart_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  cartId: uuid("cart_id").notNull().references(() => carts.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  quantity: decimal("quantity", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().$onUpdate(() => /* @__PURE__ */ new Date).notNull()
+}, (table) => [
+  uniqueIndex("cart_items_cart_product_unique").on(table.cartId, table.productId),
+  index("cart_items_cart_seller_idx").on(table.cartId, table.sellerId)
+]);
+var product_reviews = pgTable("product_reviews", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  orderItemId: uuid("order_item_id").notNull().unique().references(() => ordered_items.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => sellers_product.id, { onDelete: "cascade" }),
+  buyerId: text("buyer_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  sellerId: text("seller_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  rating: smallint("rating").notNull(),
+  review: text("review"),
+  sellerResponse: text("seller_response"),
+  ignoredAt: timestamp("ignored_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+}, (table) => [
+  index("product_reviews_product_created_idx").on(table.productId, table.createdAt),
+  index("product_reviews_order_buyer_idx").on(table.orderId, table.buyerId)
+]);
+var product_review_media = pgTable("product_review_media", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  reviewId: uuid("review_id").notNull().references(() => product_reviews.id, { onDelete: "cascade" }),
+  objectKey: text("object_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+}, (table) => [
+  index("product_review_media_review_order_idx").on(table.reviewId, table.sortOrder, table.createdAt)
+]);
 
 // src/utils/order-stock/index.ts
 async function restoreOrderStock(tx, orderId) {
@@ -74787,6 +74859,10 @@ async function sendClosingSoonNotices(limit = 500) {
 
 // src/utils/pickup/qr-window.ts
 var AUTO_CONFIRM_HOURS = 3;
+
+// src/utils/listing-media/index.ts
+var MAX_LISTING_IMAGE_BYTES = 15 * 1024 * 1024;
+var MAX_LISTING_VIDEO_BYTES = 50 * 1024 * 1024;
 
 // src/modules/pickup/services/pickup.order.confirm.ts
 async function confirmOrderRow(tx, orderId, mode, sellerId) {

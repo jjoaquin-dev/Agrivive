@@ -180895,15 +180895,59 @@ async function detectH264EncoderArgs(ffmpegBin) {
   }
   return null;
 }
+function hasValidMp4Boxes(buf) {
+  if (buf.length < 24)
+    return false;
+  let offset = 0;
+  let hasFtyp = false;
+  let hasMoov = false;
+  while (offset < buf.length) {
+    if (offset + 8 > buf.length)
+      return false;
+    const size32 = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString("ascii");
+    let boxSize = size32;
+    if (size32 === 0) {
+      boxSize = buf.length - offset;
+    } else if (size32 === 1) {
+      if (offset + 16 > buf.length)
+        return false;
+      const size64 = Number(buf.readBigUInt64BE(offset + 8));
+      if (!Number.isSafeInteger(size64) || size64 < 16)
+        return false;
+      boxSize = size64;
+    } else if (size32 < 8) {
+      return false;
+    }
+    if (offset + boxSize > buf.length)
+      return false;
+    if (type === "ftyp")
+      hasFtyp = true;
+    if (type === "moov")
+      hasMoov = true;
+    offset += boxSize;
+  }
+  return hasFtyp && hasMoov;
+}
+function hasValidWebmHeader(buf) {
+  if (buf.length < 32)
+    return false;
+  if (buf[0] !== 26 || buf[1] !== 69 || buf[2] !== 223 || buf[3] !== 163)
+    return false;
+  const head = buf.subarray(0, Math.min(buf.length, 64)).toString("latin1").toLowerCase();
+  return head.includes("webm") && buf.includes(Buffer.from([24, 83, 128, 103]));
+}
 async function normalizeUploadedVideo(buffer, detected) {
   if (detected.mediaType !== "video")
     return { buffer, detected };
   const ffprobeBin = Bun.which("ffprobe");
   const ffmpegBin = Bun.which("ffmpeg");
   if (!ffprobeBin || !ffmpegBin) {
-    if (detected.ext === "mp4" || detected.ext === "webm")
+    if (detected.ext === "mp4" && hasValidMp4Boxes(buffer))
       return { buffer, detected };
-    throw new OrderError(422, "Unsupported video format. Upload a standard MP4 or WebM video.");
+    if (detected.ext === "webm" && hasValidWebmHeader(buffer))
+      return { buffer, detected };
+    throw new OrderError(422, "Unsupported or corrupted video file. Upload a valid MP4 or WebM video.");
   }
   let dir = "";
   try {
