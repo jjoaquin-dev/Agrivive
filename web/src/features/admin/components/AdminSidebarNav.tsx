@@ -7,6 +7,7 @@ import {
   Flag,
   LayoutDashboard,
   ScrollText,
+  Settings,
   Shield,
   Sliders,
   Users,
@@ -58,25 +59,25 @@ export function AdminSidebarNav({
   const isActiveHref = (href: string) =>
     href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
 
+  const navItemClass = (active: boolean) =>
+    `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${
+      active
+        ? "bg-agrivive-mist text-agrivive-forest shadow-[inset_3px_0_0_#457D00]"
+        : "text-neutral-700 hover:bg-agrivive-background hover:text-agrivive-primary"
+    }`;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <p className="px-3 text-xs font-semibold text-neutral-500">Moderation &amp; Review</p>
+        <p className="px-3 text-xs font-semibold text-neutral-600">Moderation &amp; Review</p>
         <ul className="mt-2 space-y-1">
           {operationalNav.map((item) => {
             const Icon = item.icon;
             const active = isActiveHref(item.href);
             return (
               <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${
-                    active
-                      ? "bg-agrivive-primary text-white"
-                      : "text-neutral-700 hover:bg-agrivive-background hover:text-agrivive-primary"
-                  }`}
-                >
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                <Link href={item.href} aria-current={active ? "page" : undefined} className={navItemClass(active)}>
+                  <Icon aria-hidden="true" className={`size-4 shrink-0 ${active ? "text-agrivive-primary" : "text-neutral-500"}`} />
                   <span>{item.label}</span>
                 </Link>
               </li>
@@ -87,22 +88,15 @@ export function AdminSidebarNav({
 
       {superAdminNav.length > 0 ? (
         <div>
-          <p className="px-3 text-xs font-semibold text-neutral-500">Super Admin</p>
+          <p className="px-3 text-xs font-semibold text-neutral-600">Super Admin</p>
           <ul className="mt-2 space-y-1">
             {superAdminNav.map((item) => {
               const Icon = item.icon;
               const active = isActiveHref(item.href);
               return (
                 <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${
-                      active
-                        ? "bg-agrivive-primary text-white"
-                        : "text-neutral-700 hover:bg-agrivive-background hover:text-agrivive-primary"
-                    }`}
-                  >
-                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  <Link href={item.href} aria-current={active ? "page" : undefined} className={navItemClass(active)}>
+                    <Icon aria-hidden="true" className={`size-4 shrink-0 ${active ? "text-agrivive-primary" : "text-neutral-500"}`} />
                     <span>{item.label}</span>
                   </Link>
                 </li>
@@ -111,6 +105,20 @@ export function AdminSidebarNav({
           </ul>
         </div>
       ) : null}
+
+      <div className="border-t border-agrivive-border pt-4">
+        <Link
+          href="/admin/profile"
+          aria-current={isActiveHref("/admin/profile") ? "page" : undefined}
+          className={navItemClass(isActiveHref("/admin/profile"))}
+        >
+          <Settings
+            aria-hidden="true"
+            className={`size-4 shrink-0 ${isActiveHref("/admin/profile") ? "text-agrivive-primary" : "text-neutral-500"}`}
+          />
+          <span>Profile &amp; settings</span>
+        </Link>
+      </div>
     </div>
   );
 }

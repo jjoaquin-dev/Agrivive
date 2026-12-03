@@ -47,7 +47,7 @@ Both Antigravity and Claude Code MUST use these exact paths. Never guess or spec
   - `services/<feature>.ts`: Business logic & DB transactions (**strictly 1 exported function per file**)
   *Active modules*:
   - `accreditation/`: Buyer & Seller accreditation status (`GET /accreditation/me`) and application submission (`POST /accreditation/applications`)
-  - `admin/`: Operational review & moderation (`/admin/me`, `/admin/features`, `/admin/performance`, `/admin/accreditation/*`, `/admin/reports/*`, `/admin/users/*`) gated by the 5 granular Admin permissions (implicitly held by `super_admin`)
+  - `admin/`: Operational review, profile settings (`/admin/me`, `/admin/me/avatar`), & moderation (`/admin/features`, `/admin/performance`, `/admin/accreditation/*`, `/admin/reports/*`, `/admin/users/*`) gated by the 5 granular Admin permissions (implicitly held by `super_admin`)
   - `auth/`: User authentication, session refresh, email verification, password management, public `/auth/features`
   - `buyer/`: Buyer reservation creation, cancellation, DB cart (`/buyer/cart*`), per-product & seller reviews (`/buyer/products/:id/reviews`, `/buyer/orders/:id/seller-review`), and order queries
   - `conversations/`: In-app buyer-seller chat & WebSocket realtime messaging
@@ -100,7 +100,7 @@ Both Antigravity and Claude Code MUST use these exact paths. Never guess or spec
   - `orders/`: Buyer order list, order details, and digital pickup pass
   - `(auth)/`: Web login, register, verification, and `reset-password/`
   - `accreditation/`: Buyer ID document upload & accreditation review status page
-  - `admin/`: Website-only Admin & Super Admin governance workspace (`page.tsx`, `performance/`, `accreditation/`, `reports/`, `users/`, `admins/`, `features/`, `audit-logs/`)
+  - `admin/`: Website-only Admin & Super Admin governance workspace (`page.tsx`, `profile/`, `performance/`, `accreditation/`, `reports/`, `users/`, `admins/`, `features/`, `audit-logs/`)
   - `cart/`, `checkout/`, `favorites/`, `messages/`, `notifications/`, `password-setup/`, `profile/`, `sellers/` (`page.tsx` directory + `[id]/page.tsx` storefront): Buyer pages (`stakeholder/` is leftover, not in the current system)
   - `terms/`, `privacy/`, `cookies/`, `download-app/`: Legal & utility pages
 - **Components & Library (`web/src/`)**:

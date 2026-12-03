@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useAdminAuth } from "@/src/features/admin/AdminAuthProvider";
 import { getReportDetail } from "@/src/features/admin/api/reports";
-import type { AdminReportRow } from "@/src/features/admin/types";
-import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
+import { AdminPageHeader } from "@/src/features/admin/components/AdminPageHeader";
 import { AdminErrorState, AdminLoadingState } from "@/src/features/admin/components/AdminStateViews";
+import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
 import { ReportStatusForm } from "@/src/features/admin/components/ReportStatusForm";
+import type { AdminReportRow } from "@/src/features/admin/types";
 import { formatDateTime } from "@/src/lib/format";
 import { useLiveEvent } from "@/src/lib/useLiveEvent";
 
@@ -63,50 +64,36 @@ export default function AdminReportDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/admin/reports"
-          className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-agrivive-primary hover:underline"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          <span>Back to Order Reports</span>
-        </Link>
-        {report ? (
-          <Link
-            href={`/admin/users/${report.subjectId}`}
-            className="inline-flex min-h-11 items-center rounded-xl bg-agrivive-primary px-4 text-xs font-semibold text-white hover:bg-agrivive-primaryPressed"
-          >
-            Investigate Reported User
-          </Link>
-        ) : null}
-      </div>
-
       {loading ? (
         <AdminLoadingState label="Loading report details..." />
       ) : error || !report ? (
         <AdminErrorState message={error || "Report not found."} onRetry={() => void load()} />
       ) : (
         <>
-          <section className="rounded-2xl border border-agrivive-border bg-white p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h1 className="font-heading text-2xl font-bold capitalize text-neutral-900">
-                  {report.reason.replace(/_/g, " ")}
-                </h1>
-                <p className="mt-1 text-sm text-neutral-600">
-                  Filed {formatDateTime(report.createdAt)} · Order ID: {report.orderId} ({report.orderStatus})
-                </p>
-              </div>
-              <AdminStatusBadge status={report.status} />
-            </div>
+          <AdminPageHeader
+            backHref="/admin/reports"
+            backLabel="Back to Order Reports"
+            title={report.reason.replace(/_/g, " ")}
+            description={`Filed ${formatDateTime(report.createdAt)} · Order ID: ${report.orderId} (${report.orderStatus})`}
+            badge={<AdminStatusBadge status={report.status} />}
+            actions={
+              <Link
+                href={`/admin/users/${report.subjectId}`}
+                className="inline-flex min-h-11 items-center rounded-xl bg-agrivive-primary px-4 text-xs font-semibold text-white hover:bg-agrivive-primaryPressed"
+              >
+                Investigate Reported User
+              </Link>
+            }
+          />
 
-            <div className="mt-5 grid gap-4 border-t border-agrivive-border pt-4 sm:grid-cols-2">
-              <div className="rounded-xl bg-agrivive-background p-3.5">
+          <section className="rounded-2xl border border-agrivive-border bg-white p-6 shadow-[0_2px_10px_rgba(20,35,26,0.03)]">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-agrivive-border bg-agrivive-wash p-3.5">
                 <p className="text-xs font-semibold text-neutral-600">Reported User (Subject)</p>
                 <p className="mt-1 text-sm font-bold text-neutral-900">{report.subjectName}</p>
                 <p className="text-xs text-neutral-600">{report.subjectEmail}</p>
               </div>
-              <div className="rounded-xl bg-agrivive-background p-3.5">
+              <div className="rounded-xl border border-agrivive-border bg-agrivive-wash p-3.5">
                 <p className="text-xs font-semibold text-neutral-600">Reporter</p>
                 <p className="mt-1 text-sm font-bold text-neutral-900">{report.reporterName}</p>
                 <p className="text-xs text-neutral-600">{report.reporterEmail}</p>
@@ -130,7 +117,7 @@ export default function AdminReportDetailPage() {
                       href={file.downloadUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-agrivive-border bg-agrivive-background px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-white"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-agrivive-border bg-agrivive-wash px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-agrivive-mist"
                     >
                       <ExternalLink aria-hidden="true" className="size-3.5" />
                       <span>

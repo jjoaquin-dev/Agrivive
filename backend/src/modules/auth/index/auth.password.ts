@@ -19,7 +19,7 @@ export const authPasswordRoute = new Elysia({ prefix: "/auth" })
     } catch (error) {
       return passwordFailure(error, status);
     }
-  }, { role: ["buyer", "seller"] })
+  }, { role: ["buyer", "seller", "admin", "super_admin"] })
   .post("/password", async ({ session, request, body, status }) => {
     try {
       return await setGoogleAccountPassword(session.userId, request.headers, body);
@@ -27,6 +27,6 @@ export const authPasswordRoute = new Elysia({ prefix: "/auth" })
       return passwordFailure(error, status);
     }
   }, {
-    role: ["buyer", "seller"],
+    role: ["buyer", "seller", "admin", "super_admin"],
     body: authPasswordSetBody,
   });

@@ -7,6 +7,7 @@ import {
   effectiveAdminPermissions,
 } from "../../../utils/admin-permissions";
 import { listFeatureFlags } from "../../../utils/feature-flags";
+import { getAvatarDisplayUrl } from "../../../utils/s3-avatar";
 
 export async function readAdminSessionMe(userId: string) {
   const [account] = await db
@@ -15,6 +16,7 @@ export async function readAdminSessionMe(userId: string) {
       name: user.name,
       email: user.email,
       phone: user.phone,
+      image: user.image,
       role: user.role,
       accountStatus: user.accountStatus,
       isActive: user.isActive,
@@ -32,7 +34,7 @@ export async function readAdminSessionMe(userId: string) {
     throw new OrderError(403, "Administrator access is required.");
   }
 
-  const [permRows, features] = await Promise.all([
+  const [permRows, features, image] = await Promise.all([
     isSuperAdmin
       ? Promise.resolve([])
       : db
@@ -40,6 +42,7 @@ export async function readAdminSessionMe(userId: string) {
           .from(admin_permissions)
           .where(eq(admin_permissions.adminId, userId)),
     listFeatureFlags(),
+    getAvatarDisplayUrl(account.image),
   ]);
 
   const permissions = effectiveAdminPermissions(
@@ -53,6 +56,7 @@ export async function readAdminSessionMe(userId: string) {
       name: account.name,
       email: account.email,
       phone: account.phone,
+      image,
       roles,
       primaryRole: isSuperAdmin ? ("super_admin" as const) : ("admin" as const),
       accountStatus: account.accountStatus,

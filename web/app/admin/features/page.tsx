@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { Sliders } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationModalComponent } from "@/src/components/ConfirmationModalComponent";
 import { useAdminAuth } from "@/src/features/admin/AdminAuthProvider";
 import { toggleFeatureFlag } from "@/src/features/admin/api/superAdmin";
+import { AdminPageHeader } from "@/src/features/admin/components/AdminPageHeader";
 import { AdminErrorState } from "@/src/features/admin/components/AdminStateViews";
+import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
 import { formatDateTime } from "@/src/lib/format";
 
 export default function SuperAdminFeatureFlagsPage() {
@@ -42,12 +45,10 @@ export default function SuperAdminFeatureFlagsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-neutral-900">System Feature Flags</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Control runtime platform features. Changes take effect immediately and are recorded in the system audit log.
-        </p>
-      </div>
+      <AdminPageHeader
+        title="System Feature Flags"
+        description="Control runtime platform features. Changes take effect immediately and are recorded in the system audit log."
+      />
 
       {notice ? (
         <p
@@ -66,33 +67,33 @@ export default function SuperAdminFeatureFlagsPage() {
         {me?.features.map((flag) => (
           <section
             key={flag.key}
-            className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-agrivive-border bg-white p-6"
+            className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-agrivive-border bg-white p-6 shadow-[0_2px_10px_rgba(20,35,26,0.03)]"
           >
-            <div className="max-w-xl">
-              <div className="flex items-center gap-2.5">
-                <h2 className="font-heading text-lg font-bold text-neutral-900 capitalize">{flag.key}</h2>
-                <span
-                  className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold ${
-                    flag.enabled
-                      ? "border-[#B6DCA2] bg-[#EAF7E2] text-[#2F6819]"
-                      : "border-[#D4D4D8] bg-[#F4F4F5] text-[#3F3F46]"
-                  }`}
-                >
-                  {flag.enabled ? "Enabled (Document Review)" : "Disabled (Email OTP)"}
-                </span>
+            <div className="flex max-w-xl items-start gap-3.5">
+              <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-agrivive-mist text-agrivive-primary">
+                <Sliders aria-hidden="true" className="size-5" />
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="font-heading text-lg font-bold capitalize text-neutral-900">{flag.key}</h2>
+                  <AdminStatusBadge status={flag.enabled ? "active" : "deactivated"} />
+                  <span className="text-xs font-medium text-neutral-600">
+                    {flag.enabled ? "Document review active" : "Email OTP active"}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-neutral-600">{flag.description}</p>
+                <p className="mt-2 text-xs text-neutral-600">
+                  {flag.updatedAt
+                    ? `Last changed ${formatDateTime(flag.updatedAt)}`
+                    : "Using default setting (disabled)"}
+                </p>
               </div>
-              <p className="mt-2 text-sm text-neutral-600">{flag.description}</p>
-              <p className="mt-2 text-xs text-neutral-500">
-                {flag.updatedAt
-                  ? `Last changed ${formatDateTime(flag.updatedAt)}`
-                  : "Using default setting (disabled)"}
-              </p>
             </div>
 
             <Button
               type="button"
               onClick={() => setConfirmFlag({ key: flag.key, nextEnabled: !flag.enabled })}
-              className={`min-h-11 rounded-xl px-5 text-xs font-semibold ${
+              className={`min-h-11 cursor-pointer rounded-xl px-5 text-xs font-semibold ${
                 flag.enabled
                   ? "border border-[#F5B5B5] bg-white text-[#991B1B] hover:bg-[#FDE8E8]/50"
                   : "bg-agrivive-primary text-white hover:bg-agrivive-primaryPressed"

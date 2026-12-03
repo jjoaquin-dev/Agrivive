@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
 import { useAdminAuth } from "@/src/features/admin/AdminAuthProvider";
 import { getUserInvestigation, type UserInvestigationDetail } from "@/src/features/admin/api/users";
-import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
+import { AdminPageHeader } from "@/src/features/admin/components/AdminPageHeader";
 import { AdminErrorState, AdminLoadingState } from "@/src/features/admin/components/AdminStateViews";
+import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
 import { UserModerationActionsCard } from "@/src/features/admin/components/UserModerationActionsCard";
 import { formatDateTime } from "@/src/lib/format";
 import { useLiveEvent } from "@/src/lib/useLiveEvent";
@@ -65,50 +65,39 @@ export default function AdminUserInvestigationPage() {
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/admin/users"
-        className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-agrivive-primary hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        <span>Back to Buyers &amp; Sellers</span>
-      </Link>
-
       {loading ? (
         <AdminLoadingState label="Loading user investigation..." />
       ) : error || !detail ? (
         <AdminErrorState message={error || "User not found."} onRetry={() => void load()} />
       ) : (
         <>
-          <section className="rounded-2xl border border-agrivive-border bg-white p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h1 className="font-heading text-2xl font-bold text-neutral-900">{detail.user.name}</h1>
-                <p className="mt-1 text-sm text-neutral-600">
-                  {detail.user.email} · Roles:{" "}
-                  <span className="font-semibold capitalize">{detail.user.roles.join(", ")}</span> · Joined{" "}
-                  {formatDateTime(detail.user.createdAt)}
-                </p>
-                {detail.user.suspendedUntil ? (
-                  <p className="mt-1 text-xs font-semibold text-[#92400E]">
-                    Suspended until {formatDateTime(detail.user.suspendedUntil)}
-                  </p>
-                ) : null}
-                {detail.user.statusReason ? (
-                  <p className="mt-1 text-xs text-neutral-700">Current reason: {detail.user.statusReason}</p>
-                ) : null}
-              </div>
-              <AdminStatusBadge status={detail.user.accountStatus} />
-            </div>
+          <AdminPageHeader
+            backHref="/admin/users"
+            backLabel="Back to Buyers & Sellers"
+            title={detail.user.name}
+            description={`${detail.user.email} · Roles: ${detail.user.roles.join(", ")} · Joined ${formatDateTime(detail.user.createdAt)}`}
+            badge={<AdminStatusBadge status={detail.user.accountStatus} />}
+          />
 
-            <div className="mt-5 grid gap-4 border-t border-agrivive-border pt-4 sm:grid-cols-2">
-              <div className="rounded-xl bg-agrivive-background p-3.5">
+          <section className="rounded-2xl border border-agrivive-border bg-white p-6 shadow-[0_2px_10px_rgba(20,35,26,0.03)]">
+            {detail.user.suspendedUntil ? (
+              <p className="mb-3 text-xs font-semibold text-[#92400E]">
+                Suspended until {formatDateTime(detail.user.suspendedUntil)}
+              </p>
+            ) : null}
+            {detail.user.statusReason ? (
+              <p className="mb-4 text-xs text-neutral-700">Current reason: {detail.user.statusReason}</p>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-agrivive-border bg-agrivive-wash p-3.5">
                 <p className="text-xs font-semibold text-neutral-600">Automated Trust Standing</p>
                 <p className="mt-1 text-sm font-bold capitalize text-neutral-900">
                   Level: {detail.trustStanding.level.replace(/_/g, " ")} ({detail.trustStanding.score} pts)
                 </p>
               </div>
               {detail.sellerProfile ? (
-                <div className="rounded-xl bg-agrivive-background p-3.5">
+                <div className="rounded-xl border border-agrivive-border bg-agrivive-wash p-3.5">
                   <p className="text-xs font-semibold text-neutral-600">Seller Stall</p>
                   <p className="mt-1 text-sm font-bold text-neutral-900">{detail.sellerProfile.shopName}</p>
                   <p className="text-xs text-neutral-600">{detail.sellerProfile.detailAddress}</p>
@@ -126,7 +115,7 @@ export default function AdminUserInvestigationPage() {
             onCompleted={() => void load()}
           />
 
-          <section className="rounded-2xl border border-agrivive-border bg-white p-6">
+          <section className="rounded-2xl border border-agrivive-border bg-white p-6 shadow-[0_2px_10px_rgba(20,35,26,0.03)]">
             <h2 className="font-heading text-lg font-bold text-neutral-900">Reports Against This User</h2>
             {detail.reportsAgainst.length === 0 ? (
               <p className="mt-2 text-sm text-neutral-600">No order reports have been filed against this user.</p>
@@ -135,7 +124,7 @@ export default function AdminUserInvestigationPage() {
                 {detail.reportsAgainst.map((rep) => (
                   <div
                     key={rep.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-agrivive-border bg-agrivive-background p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-agrivive-border bg-agrivive-wash p-3.5"
                   >
                     <div>
                       <div className="flex items-center gap-2">
@@ -151,7 +140,7 @@ export default function AdminUserInvestigationPage() {
                     {canManageReports ? (
                       <Link
                         href={`/admin/reports/${rep.id}`}
-                        className="inline-flex min-h-11 items-center rounded-xl border border-agrivive-border bg-white px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-neutral-50"
+                        className="inline-flex min-h-11 items-center rounded-xl border border-agrivive-border bg-white px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-agrivive-mist"
                       >
                         Manage Report
                       </Link>
@@ -162,19 +151,19 @@ export default function AdminUserInvestigationPage() {
             )}
           </section>
 
-          <section className="rounded-2xl border border-agrivive-border bg-white p-6">
+          <section className="rounded-2xl border border-agrivive-border bg-white p-6 shadow-[0_2px_10px_rgba(20,35,26,0.03)]">
             <h2 className="font-heading text-lg font-bold text-neutral-900">Moderation History</h2>
             {detail.moderationHistory.length === 0 ? (
               <p className="mt-2 text-sm text-neutral-600">No manual moderation actions recorded for this user.</p>
             ) : (
               <div className="mt-3 space-y-2.5">
                 {detail.moderationHistory.map((item) => (
-                  <div key={item.id} className="rounded-xl border border-agrivive-border bg-agrivive-background p-3.5">
+                  <div key={item.id} className="rounded-xl border border-agrivive-border bg-agrivive-wash p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-bold capitalize text-neutral-900">
                         {item.action.replace(/_/g, " ")} ({item.previousStatus} to {item.newStatus})
                       </p>
-                      <p className="text-xs text-neutral-600">{formatDateTime(item.createdAt)}</p>
+                      <p className="text-xs tabular-nums text-neutral-600">{formatDateTime(item.createdAt)}</p>
                     </div>
                     <p className="mt-1 text-xs text-neutral-800">{item.reason}</p>
                     <p className="mt-1 text-xs text-neutral-600">

@@ -121390,14 +121390,14 @@ var authPasswordRoute = new Elysia({ prefix: "/auth" }).use(sessionAuth).get("/p
   } catch (error) {
     return passwordFailure(error, status);
   }
-}, { role: ["buyer", "seller"] }).post("/password", async ({ session, request, body, status }) => {
+}, { role: ["buyer", "seller", "admin", "super_admin"] }).post("/password", async ({ session, request, body, status }) => {
   try {
     return await setGoogleAccountPassword(session.userId, request.headers, body);
   } catch (error) {
     return passwordFailure(error, status);
   }
 }, {
-  role: ["buyer", "seller"],
+  role: ["buyer", "seller", "admin", "super_admin"],
   body: authPasswordSetBody
 });
 
@@ -182915,6 +182915,24 @@ var sellerTrustRoute = new Elysia().use(sessionAuth).get("/trust", async ({ sess
 }, { role: ["seller"], params: sellerTrustEventParams, body: sellerCorrectionBody });
 
 // src/utils/s3-avatar/index.ts
+function getManagedAvatarKey(imageUrl) {
+  if (!imageUrl)
+    return null;
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  const region = process.env.AWS_REGION || "ap-southeast-1";
+  if (!bucket)
+    return null;
+  try {
+    const url = new URL(imageUrl);
+    if (url.origin !== `https://${bucket}.s3.${region}.amazonaws.com`)
+      return null;
+    if (url.username || url.password || !url.pathname.startsWith("/avatars/"))
+      return null;
+    return decodeURIComponent(url.pathname.slice(1));
+  } catch {
+    return null;
+  }
+}
 async function getAvatarDisplayUrl(imageUrl) {
   if (!imageUrl)
     return null;
@@ -182930,15 +182948,43 @@ async function getAvatarDisplayUrl(imageUrl) {
   if (!bucket || url.origin !== bucketOrigin) {
     return url.protocol === "https:" || url.protocol === "http:" ? imageUrl : null;
   }
-  if (url.username || url.password || !url.pathname.startsWith("/avatars/"))
+  const objectKey = getManagedAvatarKey(imageUrl);
+  if (!objectKey)
     return null;
-  let objectKey;
-  try {
-    objectKey = decodeURIComponent(url.pathname.slice(1));
-  } catch {
-    return null;
-  }
   return getSignedUrl(getS3Client(), new GetObjectCommand({ Bucket: bucket, Key: objectKey }), { expiresIn: 3600 });
+}
+async function uploadUserAvatar(userId, file) {
+  if (!file)
+    throw new OrderError(400, "No image file provided");
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const detected = inspectSafeMedia({
+    buffer,
+    mimeType: file.type,
+    fileName: file.name,
+    allowedKinds: ["image"]
+  });
+  const ext = detected.ext === "png" || detected.ext === "webp" ? detected.ext : "jpg";
+  const key = `avatars/${userId}/${Date.now()}.${ext}`;
+  const [existing] = await db2.select({ image: user.image }).from(user).where(eq(user.id, userId)).limit(1);
+  const imageUrl = await uploadToS3({ buffer, key, contentType: detected.contentType });
+  await db2.update(user).set({ image: imageUrl }).where(eq(user.id, userId));
+  const oldKey = getManagedAvatarKey(existing?.image ?? null);
+  if (oldKey && oldKey !== key) {
+    await deleteFromS3(oldKey).catch(() => {});
+  }
+  return {
+    success: true,
+    imageUrl: await getAvatarDisplayUrl(imageUrl) || imageUrl
+  };
+}
+async function removeUserAvatar(userId) {
+  const [existing] = await db2.select({ image: user.image }).from(user).where(eq(user.id, userId)).limit(1);
+  await db2.update(user).set({ image: null }).where(eq(user.id, userId));
+  const oldKey = getManagedAvatarKey(existing?.image ?? null);
+  if (oldKey) {
+    await deleteFromS3(oldKey).catch(() => {});
+  }
+  return { success: true, imageUrl: null };
 }
 
 // src/modules/seller/services/seller.setup.ts
@@ -187036,23 +187082,11 @@ var buyerProfileAvatarModel = t.Object({
 
 // src/modules/buyer/services/buyer.profile.avatar.ts
 async function updateBuyerAvatar(userId, file) {
-  if (!file)
-    throw new OrderError(400, "No image file provided");
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const key = `avatars/${userId}/${Date.now()}.${ext}`;
   try {
-    const imageUrl = await uploadToS3({
-      buffer,
-      key,
-      contentType: file.type || "image/jpeg"
-    });
-    await db2.update(user).set({ image: imageUrl }).where(eq(user.id, userId));
-    return {
-      success: true,
-      imageUrl: await getAvatarDisplayUrl(imageUrl) || imageUrl
-    };
+    return await uploadUserAvatar(userId, file);
   } catch (error) {
+    if (error instanceof OrderError)
+      throw error;
     console.error("[S3 Buyer Avatar Upload Error]:", error);
     throw new Error(error?.message || "Failed to upload profile picture to AWS S3");
   }
@@ -187553,6 +187587,18 @@ var buyerCartRoute = new Elysia().use(sessionAuth).get("/cart", async ({ session
 // src/modules/buyer/index.ts
 var buyerRoute = new Elysia({ prefix: "/buyer" }).use(buyerProfileReadRoute).use(buyerProfileAvatarRoute).use(buyerWishlistListRoute).use(buyerWishlistSaveRoute).use(buyerWishlistRemoveRoute).use(buyerSellerFollowRoute).use(buyerCartRoute).use(buyerCheckoutCreateRoute).use(buyerOrderCreateRoute).use(buyerOrderListRoute).use(buyerOrderGetRoute).use(buyerOrderCancelRoute).use(buyerInquiryRoute).use(buyerProductInquiryRoute).use(buyerReviewRoute).use(buyerProductReviewRoute).use(buyerReportRoute).use(buyerNoticesRoute).use(buyerNoticeReadRoute);
 
+// src/modules/admin/model/admin.me.update.ts
+var adminMeUpdateModel = t.Object({
+  name: t.String({ minLength: 1, maxLength: 100 }),
+  phone: t.Optional(t.Union([t.String({ maxLength: 32 }), t.Null()]))
+});
+var adminMeAvatarModel = t.Object({
+  file: t.File({
+    type: ["image/jpeg", "image/png", "image/webp"],
+    maxSize: 5 * 1024 * 1024
+  })
+});
+
 // src/modules/admin/services/admin.me.read.ts
 async function readAdminSessionMe(userId) {
   const [account] = await db2.select({
@@ -187560,6 +187606,7 @@ async function readAdminSessionMe(userId) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    image: user.image,
     role: user.role,
     accountStatus: user.accountStatus,
     isActive: user.isActive,
@@ -187573,9 +187620,10 @@ async function readAdminSessionMe(userId) {
   if (!isSuperAdmin && !roles.includes("admin")) {
     throw new OrderError(403, "Administrator access is required.");
   }
-  const [permRows, features] = await Promise.all([
+  const [permRows, features, image] = await Promise.all([
     isSuperAdmin ? Promise.resolve([]) : db2.select({ permission: admin_permissions.permission }).from(admin_permissions).where(eq(admin_permissions.adminId, userId)),
-    listFeatureFlags()
+    listFeatureFlags(),
+    getAvatarDisplayUrl(account.image)
   ]);
   const permissions = effectiveAdminPermissions(roles, permRows.map((row) => row.permission));
   return {
@@ -187584,6 +187632,7 @@ async function readAdminSessionMe(userId) {
       name: account.name,
       email: account.email,
       phone: account.phone,
+      image,
       roles,
       primaryRole: isSuperAdmin ? "super_admin" : "admin",
       accountStatus: account.accountStatus,
@@ -187596,6 +187645,36 @@ async function readAdminSessionMe(userId) {
   };
 }
 
+// src/modules/admin/services/admin.me.update.ts
+async function updateAdminMeProfile(userId, dto) {
+  const name = dto.name.trim();
+  if (!name)
+    throw new OrderError(400, "Name is required.");
+  const phone = dto.phone === undefined ? undefined : dto.phone?.trim() || null;
+  await db2.update(user).set({
+    name,
+    ...phone !== undefined ? { phone } : {}
+  }).where(eq(user.id, userId));
+  return readAdminSessionMe(userId);
+}
+
+// src/modules/admin/services/admin.me.avatar.ts
+async function updateAdminMeAvatar(userId, file) {
+  try {
+    return await uploadUserAvatar(userId, file);
+  } catch (error) {
+    if (error instanceof OrderError)
+      throw error;
+    console.error("[Admin Avatar Upload Error]:", error);
+    throw new Error(error?.message || "Failed to upload profile photo");
+  }
+}
+
+// src/modules/admin/services/admin.me.avatar-delete.ts
+async function deleteAdminMeAvatar(userId) {
+  return removeUserAvatar(userId);
+}
+
 // src/modules/admin/services/admin.features.list.ts
 async function readAdminFeatures() {
   const features = await listFeatureFlags();
@@ -187603,21 +187682,41 @@ async function readAdminFeatures() {
 }
 
 // src/modules/admin/index/admin.me.ts
+function adminMeError(error, status, fallback) {
+  if (error instanceof OrderError)
+    return status(error.statusCode, { message: error.message });
+  console.error(fallback, error);
+  return status(500, { message: fallback });
+}
 var adminMeRoute = new Elysia().use(sessionAuth).get("/me", async ({ session, status }) => {
   try {
     return await readAdminSessionMe(session.userId);
   } catch (error) {
-    if (error instanceof OrderError)
-      return status(error.statusCode, { message: error.message });
-    console.error("Failed to read admin session", error);
-    return status(500, { message: "Failed to read admin session" });
+    return adminMeError(error, status, "Failed to read admin session");
+  }
+}, { role: ["admin", "super_admin"] }).patch("/me", async ({ session, body, status }) => {
+  try {
+    return await updateAdminMeProfile(session.userId, body);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to update admin profile");
+  }
+}, { role: ["admin", "super_admin"], body: adminMeUpdateModel }).post("/me/avatar", async ({ session, body, status }) => {
+  try {
+    return await updateAdminMeAvatar(session.userId, body.file);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to upload admin profile photo");
+  }
+}, { role: ["admin", "super_admin"], body: adminMeAvatarModel }).delete("/me/avatar", async ({ session, status }) => {
+  try {
+    return await deleteAdminMeAvatar(session.userId);
+  } catch (error) {
+    return adminMeError(error, status, "Failed to remove admin profile photo");
   }
 }, { role: ["admin", "super_admin"] }).get("/features", async ({ status }) => {
   try {
     return await readAdminFeatures();
   } catch (error) {
-    console.error("Failed to read feature flags", error);
-    return status(500, { message: "Failed to read feature flags" });
+    return adminMeError(error, status, "Failed to read feature flags");
   }
 }, { role: ["admin", "super_admin"] });
 

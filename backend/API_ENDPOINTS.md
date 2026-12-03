@@ -29,8 +29,8 @@ Better Auth handles its routes under `/api/auth/*`; see `backend/src/modules/aut
 
 | Method | Path | Access | Purpose | Route source |
 |---|---|---|---|---|
-| GET | `/auth/password-status` | Signed-in buyer or seller | Returns `hasPassword` and `passwordSetupRequired` without exposing credential data | `backend/src/modules/auth/index/auth.password.ts` |
-| POST | `/auth/password` | Signed-in buyer or seller | Sets a local password for a Google-linked account that does not already have one | `backend/src/modules/auth/index/auth.password.ts` |
+| GET | `/auth/password-status` | Signed-in buyer, seller, admin, or super admin | Returns `hasPassword` and `passwordSetupRequired` without exposing credential data | `backend/src/modules/auth/index/auth.password.ts` |
+| POST | `/auth/password` | Signed-in buyer, seller, admin, or super admin | Sets a local password for a Google-linked account that does not already have one | `backend/src/modules/auth/index/auth.password.ts` |
 
 Google-linked accounts without a credential password must complete `POST /auth/password` before the web or mobile app allows the completed account experience. Existing password accounts continue using Better Auth's `/api/auth/change-password` operation. The password route uses Better Auth's server-only `setPassword` operation and never accepts or returns a password hash.
 
@@ -475,7 +475,10 @@ Added 2026-12-03 (`backend/drizzle/20261203120000_admin_super_admin`). Only one 
 
 | Method | Path | Required Permission | What it does |
 |---|---|---|---|
-| GET | `/admin/me` | Any Admin or Super Admin | Current session, effective permissions, and feature flag states. |
+| GET | `/admin/me` | Any Admin or Super Admin | Current session (with signed avatar URL), effective permissions, and feature flag states. |
+| PATCH | `/admin/me` | Any Admin or Super Admin | Update current Admin or Super Admin display name and optional phone number. |
+| POST | `/admin/me/avatar` | Any Admin or Super Admin | Upload profile photo (JPG, PNG, WebP up to 5 MB) to S3 and return signed URL. |
+| DELETE | `/admin/me/avatar` | Any Admin or Super Admin | Remove profile photo for the current Admin or Super Admin. |
 | GET | `/admin/features` | Any Admin or Super Admin | Read feature flag states. |
 | GET | `/admin/performance` | Any Admin or Super Admin | Aggregate platform and automated trust metrics. |
 | GET | `/admin/accreditation` | `accreditation.review` + flag on (SA bypasses) | List accreditation applications. |

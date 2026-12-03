@@ -4,15 +4,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminAuth } from "@/src/features/admin/AdminAuthProvider";
 import { listAccreditation } from "@/src/features/admin/api/accreditation";
-import type { AccreditationApplicationRow } from "@/src/features/admin/types";
+import { AdminFilterBar } from "@/src/features/admin/components/AdminFilterBar";
+import { AdminPageHeader } from "@/src/features/admin/components/AdminPageHeader";
+import { AdminResponsiveList } from "@/src/features/admin/components/AdminResponsiveList";
+import { AdminEmptyState, AdminErrorState, AdminLoadingState } from "@/src/features/admin/components/AdminStateViews";
 import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
-import {
-  AdminEmptyState,
-  AdminErrorState,
-  AdminLoadingState,
-} from "@/src/features/admin/components/AdminStateViews";
+import type { AccreditationApplicationRow } from "@/src/features/admin/types";
 import { formatDateTime } from "@/src/lib/format";
 import { useLiveEvent } from "@/src/lib/useLiveEvent";
+
+const STATUS_TABS = [
+  { label: "Pending review", value: "pending" },
+  { label: "Approved", value: "approved" },
+  { label: "Rejected", value: "rejected" },
+  { label: "All", value: "" },
+];
 
 export default function AdminAccreditationQueuePage() {
   const { isSuperAdmin, hasPermission, isFeatureEnabled } = useAdminAuth();
@@ -39,11 +45,7 @@ export default function AdminAccreditationQueuePage() {
       }
       try {
         const res = await listAccreditation(
-          {
-            status: statusFilter || undefined,
-            targetRole: roleFilter || undefined,
-            search,
-          },
+          { status: statusFilter || undefined, targetRole: roleFilter || undefined, search },
           signal,
         );
         setApps(res.applications);
@@ -69,10 +71,7 @@ export default function AdminAccreditationQueuePage() {
     match: (event) => event.type === "accreditation.changed" || event.type === "feature.changed",
   });
 
-  if (!canReview) {
-    return <AdminErrorState message="Your Admin account does not have the accreditation.review permission." />;
-  }
-
+  if (!canReview) return <AdminErrorState message="Your Admin account does not have the accreditation.review permission." />;
   if (!flagEnabled && !isSuperAdmin) {
     return (
       <AdminEmptyState
@@ -84,12 +83,11 @@ export default function AdminAccreditationQueuePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-neutral-900">Accreditation Applications</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Review Buyer and Seller identity documents and approve or reject registration applications ({total} matching).
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Accreditation Applications"
+        description="Review Buyer and Seller identity documents and approve or reject registration applications."
+        badge={<span className="rounded-full border border-agrivive-border bg-agrivive-wash px-3 py-0.5 text-xs font-semibold tabular-nums text-neutral-700">{total} matching</span>}
+      />
 
       {!flagEnabled && isSuperAdmin ? (
         <div className="rounded-2xl border border-[#F5D08A] bg-[#FEF3C7]/60 px-4 py-3 text-xs font-semibold text-[#92400E]">
@@ -97,99 +95,64 @@ export default function AdminAccreditationQueuePage() {
         </div>
       ) : null}
 
-      <div className="grid gap-3 rounded-2xl border border-agrivive-border bg-white p-4 sm:grid-cols-3">
-        <div>
-          <label htmlFor="acc-search" className="block text-xs font-semibold text-neutral-700">
-            Applicant name or email
-          </label>
-          <input
-            id="acc-search"
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search applicants"
-            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border px-3.5 text-sm text-neutral-900"
-          />
-        </div>
-        <div>
-          <label htmlFor="acc-status" className="block text-xs font-semibold text-neutral-700">
-            Application status
-          </label>
-          <select
-            id="acc-status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border bg-white px-3 text-sm text-neutral-900"
-          >
-            <option value="">All statuses</option>
-            <option value="pending">Pending review</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="acc-role" className="block text-xs font-semibold text-neutral-700">
-            Target role
-          </label>
+      <AdminFilterBar
+        searchId="acc-search"
+        searchLabel="Applicant name or email"
+        searchPlaceholder="Search applicants"
+        searchValue={search}
+        onSearchChange={setSearch}
+        quickTabs={STATUS_TABS}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        hasActiveFilters={Boolean(search || roleFilter || statusFilter !== "pending")}
+        onClearFilters={() => { setSearch(""); setRoleFilter(""); setStatusFilter("pending"); }}
+      >
+        <div className="w-full sm:w-48">
+          <label htmlFor="acc-role" className="block text-xs font-semibold text-neutral-700">Target role</label>
           <select
             id="acc-role"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border bg-white px-3 text-sm text-neutral-900"
+            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border bg-white px-3 text-sm text-neutral-900 focus:border-agrivive-primary focus:outline-none focus:ring-2 focus:ring-agrivive-primary/15"
           >
             <option value="">Buyer &amp; Seller</option>
             <option value="buyer">Buyer</option>
             <option value="seller">Seller</option>
           </select>
         </div>
-      </div>
+      </AdminFilterBar>
 
       {loading ? (
         <AdminLoadingState label="Loading accreditation applications..." />
       ) : error ? (
         <AdminErrorState message={error} onRetry={() => void load()} />
       ) : apps.length === 0 ? (
-        <AdminEmptyState
-          title="No matching accreditation applications"
-          description="Submitted Buyer and Seller accreditation applications appear here for document review."
-        />
+        <AdminEmptyState title="No matching accreditation applications" description="Submitted Buyer and Seller accreditation applications appear here for document review." />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-agrivive-border bg-white">
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-agrivive-border bg-agrivive-background text-xs font-semibold text-neutral-700">
-                <th className="px-4 py-3">Applicant</th>
-                <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Submitted</th>
-                <th className="px-4 py-3 text-right">Review</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-agrivive-border">
-              {apps.map((app) => (
-                <tr key={app.id} className="hover:bg-agrivive-background/60">
-                  <td className="px-4 py-3.5">
-                    <p className="font-semibold text-neutral-900">{app.applicantName}</p>
-                    <p className="text-xs text-neutral-600">{app.applicantEmail}</p>
-                  </td>
-                  <td className="px-4 py-3.5 capitalize text-neutral-800">{app.targetRole}</td>
-                  <td className="px-4 py-3.5">
-                    <AdminStatusBadge status={app.status} />
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-neutral-600">{formatDateTime(app.createdAt)}</td>
-                  <td className="px-4 py-3.5 text-right">
-                    <Link
-                      href={`/admin/accreditation/${app.id}`}
-                      className="inline-flex min-h-11 items-center rounded-xl border border-agrivive-border px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-agrivive-background"
-                    >
-                      Inspect Application
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AdminResponsiveList
+          rows={apps}
+          getKey={(app) => app.id}
+          columns={[
+            { key: "applicant", header: "Applicant", render: (app) => (<><p className="font-semibold text-neutral-900">{app.applicantName}</p><p className="text-xs text-neutral-600">{app.applicantEmail}</p></>) },
+            { key: "role", header: "Role", render: (app) => <span className="capitalize text-neutral-800">{app.targetRole}</span> },
+            { key: "status", header: "Status", render: (app) => <AdminStatusBadge status={app.status} /> },
+            { key: "submitted", header: "Submitted", render: (app) => <span className="text-xs tabular-nums text-neutral-600">{formatDateTime(app.createdAt)}</span> },
+            { key: "action", header: "Review", align: "right", render: (app) => <Link href={`/admin/accreditation/${app.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-agrivive-border bg-white px-3.5 text-xs font-semibold text-agrivive-primary transition-colors hover:bg-agrivive-mist">Inspect Application</Link> },
+          ]}
+          renderMobileCard={(app) => (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-neutral-900">{app.applicantName}</p>
+                  <p className="truncate text-xs text-neutral-600">{app.applicantEmail}</p>
+                </div>
+                <AdminStatusBadge status={app.status} />
+              </div>
+              <p className="mt-2 text-xs capitalize text-neutral-600">Role: {app.targetRole} · {formatDateTime(app.createdAt)}</p>
+              <Link href={`/admin/accreditation/${app.id}`} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-agrivive-border bg-agrivive-wash text-xs font-semibold text-agrivive-primary hover:bg-agrivive-mist">Inspect Application</Link>
+            </>
+          )}
+        />
       )}
     </div>
   );

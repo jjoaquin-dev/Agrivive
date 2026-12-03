@@ -4,15 +4,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminAuth } from "@/src/features/admin/AdminAuthProvider";
 import { listReports } from "@/src/features/admin/api/reports";
-import type { AdminReportRow } from "@/src/features/admin/types";
+import { AdminFilterBar } from "@/src/features/admin/components/AdminFilterBar";
+import { AdminPageHeader } from "@/src/features/admin/components/AdminPageHeader";
+import { AdminResponsiveList } from "@/src/features/admin/components/AdminResponsiveList";
+import { AdminEmptyState, AdminErrorState, AdminLoadingState } from "@/src/features/admin/components/AdminStateViews";
 import { AdminStatusBadge } from "@/src/features/admin/components/AdminStatusBadge";
-import {
-  AdminEmptyState,
-  AdminErrorState,
-  AdminLoadingState,
-} from "@/src/features/admin/components/AdminStateViews";
+import type { AdminReportRow } from "@/src/features/admin/types";
 import { formatDateTime } from "@/src/lib/format";
 import { useLiveEvent } from "@/src/lib/useLiveEvent";
+
+const REPORT_QUICK_TABS = [
+  { label: "All", value: "" },
+  { label: "Submitted", value: "submitted" },
+  { label: "In review", value: "in_review" },
+  { label: "Resolved", value: "resolved" },
+];
 
 export default function AdminReportsQueuePage() {
   const { hasPermission } = useAdminAuth();
@@ -60,42 +66,35 @@ export default function AdminReportsQueuePage() {
     match: (event) => event.type === "report.changed",
   });
 
-  if (!canManage) {
-    return <AdminErrorState message="Your Admin account does not have the reports.manage permission." />;
-  }
+  if (!canManage) return <AdminErrorState message="Your Admin account does not have the reports.manage permission." />;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-neutral-900">Order Reports</h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Inspect Buyer and Seller order reports and move actionable allegations to in_review before moderation ({total} matching).
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Order Reports"
+        description="Inspect Buyer and Seller order reports and move actionable allegations to in_review before moderation."
+        badge={<span className="rounded-full border border-agrivive-border bg-agrivive-wash px-3 py-0.5 text-xs font-semibold tabular-nums text-neutral-700">{total} matching</span>}
+      />
 
-      <div className="grid gap-3 rounded-2xl border border-agrivive-border bg-white p-4 sm:grid-cols-[1fr_220px]">
-        <div>
-          <label htmlFor="report-search" className="block text-xs font-semibold text-neutral-700">
-            Search reported user, reporter, or details
-          </label>
-          <input
-            id="report-search"
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reports"
-            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border px-3.5 text-sm text-neutral-900"
-          />
-        </div>
-        <div>
-          <label htmlFor="report-status" className="block text-xs font-semibold text-neutral-700">
-            Report status
-          </label>
+      <AdminFilterBar
+        searchId="report-search"
+        searchLabel="Search reported user, reporter, or details"
+        searchPlaceholder="Search reports"
+        searchValue={search}
+        onSearchChange={setSearch}
+        quickTabs={REPORT_QUICK_TABS}
+        activeTab={statusFilter}
+        onTabChange={setStatusFilter}
+        hasActiveFilters={Boolean(search || statusFilter)}
+        onClearFilters={() => { setSearch(""); setStatusFilter(""); }}
+      >
+        <div className="w-full sm:w-52">
+          <label htmlFor="report-status" className="block text-xs font-semibold text-neutral-700">Report status</label>
           <select
             id="report-status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border bg-white px-3 text-sm text-neutral-900"
+            className="mt-1 h-11 w-full rounded-xl border border-agrivive-border bg-white px-3 text-sm text-neutral-900 focus:border-agrivive-primary focus:outline-none focus:ring-2 focus:ring-agrivive-primary/15"
           >
             <option value="">All statuses</option>
             <option value="submitted">Submitted</option>
@@ -107,60 +106,41 @@ export default function AdminReportsQueuePage() {
             <option value="rejected">Rejected</option>
           </select>
         </div>
-      </div>
+      </AdminFilterBar>
 
       {loading ? (
         <AdminLoadingState label="Loading order reports..." />
       ) : error ? (
         <AdminErrorState message={error} onRetry={() => void load()} />
       ) : reports.length === 0 ? (
-        <AdminEmptyState
-          title="No matching order reports"
-          description="Reports filed by Buyers and Sellers on reservations appear here for investigation."
-        />
+        <AdminEmptyState title="No matching order reports" description="Reports filed by Buyers and Sellers on reservations appear here for investigation." />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-agrivive-border bg-white">
-          <table className="w-full min-w-[700px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-agrivive-border bg-agrivive-background text-xs font-semibold text-neutral-700">
-                <th className="px-4 py-3">Reported User</th>
-                <th className="px-4 py-3">Reason</th>
-                <th className="px-4 py-3">Reporter</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Filed</th>
-                <th className="px-4 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-agrivive-border">
-              {reports.map((rep) => (
-                <tr key={rep.id} className="hover:bg-agrivive-background/60">
-                  <td className="px-4 py-3.5">
-                    <p className="font-semibold text-neutral-900">{rep.subjectName}</p>
-                    <p className="text-xs text-neutral-600">{rep.subjectEmail}</p>
-                  </td>
-                  <td className="px-4 py-3.5 capitalize text-neutral-800">
-                    {rep.reason.replace(/_/g, " ")}
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-neutral-700">{rep.reporterName}</td>
-                  <td className="px-4 py-3.5">
-                    <AdminStatusBadge status={rep.status} />
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-neutral-600">
-                    {formatDateTime(rep.createdAt)}
-                  </td>
-                  <td className="px-4 py-3.5 text-right">
-                    <Link
-                      href={`/admin/reports/${rep.id}`}
-                      className="inline-flex min-h-11 items-center rounded-xl border border-agrivive-border px-3.5 text-xs font-semibold text-agrivive-primary hover:bg-agrivive-background"
-                    >
-                      Open Report
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AdminResponsiveList
+          rows={reports}
+          getKey={(rep) => rep.id}
+          columns={[
+            { key: "subject", header: "Reported User", render: (rep) => (<><p className="font-semibold text-neutral-900">{rep.subjectName}</p><p className="text-xs text-neutral-600">{rep.subjectEmail}</p></>) },
+            { key: "reason", header: "Reason", render: (rep) => <span className="capitalize text-neutral-800">{rep.reason.replace(/_/g, " ")}</span> },
+            { key: "reporter", header: "Reporter", render: (rep) => <span className="text-xs text-neutral-700">{rep.reporterName}</span> },
+            { key: "status", header: "Status", render: (rep) => <AdminStatusBadge status={rep.status} /> },
+            { key: "filed", header: "Filed", render: (rep) => <span className="text-xs tabular-nums text-neutral-600">{formatDateTime(rep.createdAt)}</span> },
+            { key: "action", header: "Action", align: "right", render: (rep) => <Link href={`/admin/reports/${rep.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-agrivive-border bg-white px-3.5 text-xs font-semibold text-agrivive-primary transition-colors hover:bg-agrivive-mist">Open Report</Link> },
+          ]}
+          renderMobileCard={(rep) => (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-neutral-900">{rep.subjectName}</p>
+                  <p className="truncate text-xs text-neutral-600">{rep.subjectEmail}</p>
+                </div>
+                <AdminStatusBadge status={rep.status} />
+              </div>
+              <p className="mt-2 text-xs font-medium capitalize text-neutral-800">{rep.reason.replace(/_/g, " ")}</p>
+              <p className="mt-1 text-xs text-neutral-600">Reporter: {rep.reporterName} · {formatDateTime(rep.createdAt)}</p>
+              <Link href={`/admin/reports/${rep.id}`} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-agrivive-border bg-agrivive-wash text-xs font-semibold text-agrivive-primary hover:bg-agrivive-mist">Open Report</Link>
+            </>
+          )}
+        />
       )}
     </div>
   );

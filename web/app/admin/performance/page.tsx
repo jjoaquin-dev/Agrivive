@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, FileText, ShieldCheck, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAdminPerformance, type AdminPerformance } from "@/src/features/admin/api/performance";
+import { AdminPageHeader } from "@/src/features/admin/components/AdminPageHeader";
 import { TrustMonitoringCard } from "@/src/features/admin/components/TrustMonitoringCard";
 import { AdminErrorState, AdminLoadingState } from "@/src/features/admin/components/AdminStateViews";
 import { useLiveEvent } from "@/src/lib/useLiveEvent";
@@ -46,16 +47,47 @@ export default function AdminPerformancePage() {
       event.type === "accreditation.changed",
   });
 
+  const kpis = data
+    ? [
+        {
+          label: "Marketplace Accounts",
+          value: data.users.sellers + data.users.buyers,
+          sub: `${data.users.sellers} sellers · ${data.users.buyers} buyers`,
+          icon: Users,
+        },
+        {
+          label: "Produce Listings",
+          value: data.listings.total,
+          sub: `${data.listings.active} active and marketable`,
+          icon: Activity,
+        },
+        {
+          label: "Total Reservations",
+          value: Object.values(data.orders).reduce((acc, c) => acc + c, 0),
+          sub: `${data.orders.completed ?? 0} completed · ${data.orders.pending ?? 0} pending`,
+          icon: FileText,
+        },
+        {
+          label: "Verified Trust Signals",
+          value: data.trust.verifiedEvents,
+          sub: `${data.trust.reportFlags} reports · ${data.trust.evidenceFiles} evidence files`,
+          icon: ShieldCheck,
+        },
+      ]
+    : [];
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-neutral-900">
-          Platform Metrics &amp; Automated Trust Signals
-        </h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Aggregate counts across buyers, sellers, listings, reservations, and automated trust scoring.
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Platform Metrics & Automated Trust Signals"
+        description="Aggregate counts across buyers, sellers, listings, reservations, and automated trust scoring."
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#B6DCA2] bg-[#EAF7E2] px-2.5 py-0.5 text-xs font-semibold text-[#2F6819]">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2F6819]" />
+            Live sync
+          </span>
+        }
+      />
 
       {loading ? (
         <AdminLoadingState label="Loading platform metrics..." />
@@ -64,63 +96,25 @@ export default function AdminPerformancePage() {
       ) : (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
-              <CardHeader className="flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-neutral-600">Marketplace Accounts</CardTitle>
-                <Users aria-hidden="true" className="size-4 text-agrivive-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-heading text-2xl font-bold text-neutral-900">
-                  {data.users.sellers + data.users.buyers}
-                </div>
-                <p className="mt-1 text-xs text-neutral-600">
-                  {data.users.sellers} sellers, {data.users.buyers} buyers
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-neutral-600">Produce Listings</CardTitle>
-                <Activity aria-hidden="true" className="size-4 text-agrivive-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-heading text-2xl font-bold text-neutral-900">{data.listings.total}</div>
-                <p className="mt-1 text-xs text-neutral-600">
-                  {data.listings.active} active and marketable
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-neutral-600">Total Reservations</CardTitle>
-                <FileText aria-hidden="true" className="size-4 text-agrivive-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-heading text-2xl font-bold text-neutral-900">
-                  {Object.values(data.orders).reduce((acc, c) => acc + c, 0)}
-                </div>
-                <p className="mt-1 text-xs text-neutral-600">
-                  {data.orders.completed ?? 0} completed, {data.orders.pending ?? 0} pending
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-neutral-600">Verified Trust Signals</CardTitle>
-                <ShieldCheck aria-hidden="true" className="size-4 text-agrivive-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="font-heading text-2xl font-bold text-neutral-900">
-                  {data.trust.verifiedEvents}
-                </div>
-                <p className="mt-1 text-xs text-neutral-600">
-                  {data.trust.reportFlags} reports, {data.trust.evidenceFiles} evidence files
-                </p>
-              </CardContent>
-            </Card>
+            {kpis.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Card key={item.label} className="rounded-2xl border-agrivive-border shadow-[0_2px_10px_rgba(20,35,26,0.03)]">
+                  <CardHeader className="flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-xs font-semibold text-neutral-600">{item.label}</CardTitle>
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-agrivive-mist text-agrivive-primary">
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="font-heading text-3xl font-bold tabular-nums text-neutral-900">
+                      {item.value}
+                    </div>
+                    <p className="mt-1 text-xs text-neutral-600">{item.sub}</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
 
           <TrustMonitoringCard monitoring={data.trustMonitoring} actions={data.trustActions} />

@@ -65,6 +65,7 @@ export interface AdminMeResponse {
     name: string;
     email: string;
     phone: string | null;
+    image: string | null;
     roles: string[];
     primaryRole: "super_admin" | "admin";
     accountStatus: AccountStatus;

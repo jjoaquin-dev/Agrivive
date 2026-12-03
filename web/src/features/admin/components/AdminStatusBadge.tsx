@@ -69,8 +69,9 @@ export function AdminStatusBadge({ status }: { status: string }) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold capitalize ${entry.className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${entry.className}`}
     >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {entry.label}
     </span>
   );
