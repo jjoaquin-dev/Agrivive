@@ -15,6 +15,9 @@ const webBaseUrl = resolveWebAppBaseUrl();
 export const auth = betterAuth({
   basePath: "/api/auth",
   baseURL: process.env.BETTER_AUTH_URL || undefined,
+  onAPIError: {
+    errorURL: `${webBaseUrl}/login`,
+  },
   advanced: {
     ipAddress: {
       ipAddressHeaders: ["x-forwarded-for", "x-real-ip", "cf-connecting-ip"],
