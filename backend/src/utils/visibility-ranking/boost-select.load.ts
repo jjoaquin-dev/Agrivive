@@ -2,17 +2,17 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import { seller_visibility_boosts, sellers_product } from "../../db/schema";
 import { loadEligibleVisibilityCandidates } from "./load";
-import { rankVisibilityCandidates } from "./index";
+import { rankStallAndMarketCandidates } from "./index";
 import { pickBoostCandidate } from "./boost-select";
 
-/** Rank every eligible listing with AHP-TOPSIS, then apply the six-hour rule. Read only. */
+/** Rank each stall individually and put each stall's #1 listing at the top before applying the six-hour rule. Read only. */
 export async function selectNextBoost(
   now = new Date(),
   skipIds: ReadonlySet<string> = new Set(),
   options: { autoPostOnly?: boolean } = {},
 ) {
   const candidates = await loadEligibleVisibilityCandidates(now);
-  const ranking = rankVisibilityCandidates(candidates);
+  const ranking = rankStallAndMarketCandidates(candidates);
   const productByCycle = new Map(candidates.map((candidate) => [candidate.id, candidate.productId]));
 
   // Latest boost per listing. A follow-up that is due but has not run yet keeps the listing locked until it has.
@@ -42,7 +42,7 @@ export async function selectNextBoost(
   }
 
   const picked = pickBoostCandidate(ranking.results.map((result) => ({
-    id: result.id, productId: productByCycle.get(result.id)!, rank: result.rank, score: result.score,
+    id: result.id, productId: productByCycle.get(result.id)!, rank: result.overallRank, score: result.marketplaceScore,
   })), lastBoostAtByProduct, now, skip);
   const sellerByCycle = new Map(candidates.map((candidate) => [candidate.id, candidate.sellerId]));
   return { sellerByCycle, weights: ranking.weights, consistencyRatio: ranking.consistencyRatio, ranking: ranking.results, ...picked };

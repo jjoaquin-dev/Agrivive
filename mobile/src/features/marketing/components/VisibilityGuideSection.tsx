@@ -14,7 +14,7 @@ export function VisibilityGuideSection({ products }: { products: Product[] }) {
 
   return (
     <View>
-      <Text style={styles.subtitle}>How high your listings show when buyers browse.</Text>
+      <Text style={styles.subtitle}>Rank inside your stall, and how your #1 listing places across stalls.</Text>
       {guide.loading ? <ActivityIndicator color={colors.primary} style={styles.loader} /> : null}
       {guide.error ? <Text style={styles.error}>{guide.error}</Text> : null}
       {!guide.loading && !guide.error && guide.total === 0 ? (

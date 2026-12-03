@@ -1,6 +1,7 @@
 import { and, desc, eq, lt } from "drizzle-orm";
 import { db } from "../../../db";
 import { seller_visibility_boosts, sellers_product } from "../../../db/schema";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { readBoostProgress } from "./seller.visibility-boost.progress";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
 
@@ -9,7 +10,7 @@ function errorMessage(status: string) {
 }
 
 export async function listSellerVisibilityBoostHistory(sellerId: string, limit = 20, cursor?: string) {
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId);
     let before;
     if (cursor) {
@@ -59,4 +60,13 @@ export async function listSellerVisibilityBoostHistory(sellerId: string, limit =
       total: items.length,
     };
   });
+
+  const mediaMap = await readListingMediaMap([...new Set(result.items.map((item) => item.productId))]);
+  const items = await Promise.all(
+    result.items.map(async (item) => ({
+      ...item,
+      imageUrl: await resolvePrimaryListingImage(mediaMap.get(item.productId) ?? [], item.imageUrl, sellerId),
+    })),
+  );
+  return { ...result, items };
 }

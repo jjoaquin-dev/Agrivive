@@ -1,5 +1,5 @@
 import { createVisibilityCriteria } from "../../../utils/ahp-topsis";
-import { rankVisibilityCandidates } from "../../../utils/visibility-ranking";
+import { rankStallAndMarketCandidates } from "../../../utils/visibility-ranking";
 
 export type MarketplaceVisibilityCursor = {
   score: number | null;
@@ -32,6 +32,7 @@ export function rankMarketplaceProductsWithAHP(
     if (!publishedAt || publishedAt > evaluatedAt || !Number.isFinite(originalQuantity) || originalQuantity <= 0) return [];
     return [{
       id: row.id,
+      sellerId: row.sellerId,
       criteria: createVisibilityCriteria({
         ageHours: (evaluatedAt.getTime() - publishedAt.getTime()) / (60 * 60 * 1000),
         basePrice: row.basePrice == null ? null : Number(row.basePrice),
@@ -41,11 +42,11 @@ export function rankMarketplaceProductsWithAHP(
       }),
     }];
   });
-  const ranking = rankVisibilityCandidates(alternatives.map((alternative) => ({
+  const ranking = rankStallAndMarketCandidates(alternatives.map((alternative) => ({
     ...alternative,
     publishedAt: rows.find((row) => row.id === alternative.id)?.publishedAt ?? evaluatedAt,
   })));
-  const scores = new Map(ranking.results.map((result) => [result.id, result.score]));
+  const scores = new Map(ranking.results.map((result) => [result.id, result.marketplaceScore]));
   const orderedRows = [...rows].sort((left, right) => {
     const leftScore = scores.get(left.id) ?? null;
     const rightScore = scores.get(right.id) ?? null;

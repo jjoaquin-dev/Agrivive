@@ -59,9 +59,9 @@ export default function PreviewBoostScreen() {
 
   return <SafeAreaView style={styles.safe} edges={["bottom"]}><ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
     {loading && !data ? <ActivityIndicator color={colors.primary} style={styles.loader} /> : null}
-    {product && canBoost ? <BoostPostPreview name={product.productName} imageUrl={product.imageUrl} price={product.currentPrice} quantity={product.quantity} unit={product.unit} /> : null}
+    {product && canBoost ? <BoostPostPreview name={product.productName} imageUrl={product.imageUrl} media={product.media} price={product.currentPrice} quantity={product.quantity} unit={product.unit} /> : null}
     {product && data && canBoost ? <BoostPriceDropCard dropAmount={product.priceReductionAmount} lowestPrice={product.lowestPrice} /> : null}
-    {product && data && !canBoost ? <BoostProductHeader name={product.productName} imageUrl={product.imageUrl} price={product.currentPrice} unit={product.unit} /> : null}
+    {product && data && !canBoost ? <BoostProductHeader name={product.productName} imageUrl={product.imageUrl} hasVideo={product.media?.some((m) => m.mediaType === "video")} price={product.currentPrice} unit={product.unit} /> : null}
     {data ? <BoostEligibilityNote canBoost={canBoost} headline={data.eligibility.headline} message={data.eligibility.message} /> : null}
     {!canBoost && data?.boost ? <BoostStatusCard boost={data.boost} /> : null}
     {data?.priceDropRule ? <PriceDropRuleCard rule={data.priceDropRule} onSetUp={() => setSetupOpen(true)} /> : null}

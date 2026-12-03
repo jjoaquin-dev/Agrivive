@@ -1,20 +1,26 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 
-const MAX_SIDE = 1280;
+const MAX_SIDE = 1080;
 
 /**
- * Makes a photo small enough for weak mobile data: longest side 1280px, JPEG at 70%.
- * A phone camera photo of 3 to 5 MB becomes about 200 to 400 KB. If anything fails, the original photo is sent.
+ * Makes a photo small enough for weak mobile data: longest side 1080px, JPEG at 65%.
+ * Pass width and height from the picker to skip decoding the full photo twice.
  */
-export async function shrinkImage(uri: string): Promise<string> {
+export async function shrinkImage(uri: string, width?: number | null, height?: number | null): Promise<string> {
   try {
-    const original = await ImageManipulator.manipulate(uri).renderAsync();
-    const longest = Math.max(original.width, original.height);
+    let w = typeof width === "number" && width > 0 ? width : 0;
+    let h = typeof height === "number" && height > 0 ? height : 0;
+    if (!w || !h) {
+      const original = await ImageManipulator.manipulate(uri).renderAsync();
+      w = original.width;
+      h = original.height;
+    }
+    const longest = Math.max(w, h);
     let context = ImageManipulator.manipulate(uri);
     if (longest > MAX_SIDE) {
-      context = original.width >= original.height ? context.resize({ width: MAX_SIDE }) : context.resize({ height: MAX_SIDE });
+      context = w >= h ? context.resize({ width: MAX_SIDE }) : context.resize({ height: MAX_SIDE });
     }
-    const result = await (await context.renderAsync()).saveAsync({ compress: 0.7, format: SaveFormat.JPEG });
+    const result = await (await context.renderAsync()).saveAsync({ compress: 0.65, format: SaveFormat.JPEG });
     return result.uri;
   } catch (error) {
     console.warn("Could not shrink the photo, sending the original", error);

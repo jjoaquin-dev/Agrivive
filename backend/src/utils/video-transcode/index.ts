@@ -9,10 +9,27 @@ const WEBM_VIDEO = new Set(["vp8", "vp9", "av1"]);
 const WEBM_AUDIO = new Set(["opus", "vorbis"]);
 const MP4_AUDIO = new Set(["aac", "mp3"]);
 
-async function runTool(cmd: string[]) {
+async function runTool(cmd: string[], timeoutMs = 45_000) {
   const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
-  const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
-  return { exitCode, stdout };
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      proc.kill();
+    } catch {
+      // Ignore kill failures on already-exited processes
+    }
+  }, timeoutMs);
+  try {
+    const [exitCode, stdout] = await Promise.all([
+      proc.exited,
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    return { exitCode: timedOut ? -1 : exitCode, stdout };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function isBrowserSafeMp4Video(probe: ProbeOutput) {
@@ -115,7 +132,7 @@ export async function normalizeUploadedVideo(
 
     if ((detected.ext === "mov" || detected.ext === "m4v") && isBrowserSafeMp4Video(parsed)) {
       const remuxed = await runTool([
-        ffmpegBin, "-y", "-i", inputPath, "-map", "0:v:0", "-map", "0:a?",
+        ffmpegBin, "-nostdin", "-loglevel", "error", "-y", "-i", inputPath, "-map", "0:v:0", "-map", "0:a?",
         "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", outputPath,
       ]);
       if (remuxed.exitCode === 0) {
@@ -130,11 +147,11 @@ export async function normalizeUploadedVideo(
     }
 
     const transcoded = await runTool([
-      ffmpegBin, "-y", "-i", inputPath, "-map", "0:v:0", "-map", "0:a?",
+      ffmpegBin, "-nostdin", "-loglevel", "error", "-y", "-i", inputPath, "-map", "0:v:0", "-map", "0:a?",
       "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
       ...encoderArgs, "-pix_fmt", "yuv420p", "-movflags", "+faststart",
       "-c:a", "aac", "-b:a", "128k", outputPath,
-    ]);
+    ], 90_000);
     if (transcoded.exitCode !== 0) {
       throw new OrderError(422, "Unsupported video codec. Upload a standard MP4 (H.264) or WebM video.");
     }

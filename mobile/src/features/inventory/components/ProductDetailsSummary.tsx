@@ -1,6 +1,7 @@
-import React from "react";
-import { Image, ScrollView, Text, View } from "react-native";
-import { Clock, Package, Video } from "lucide-react-native";
+import React, { useState } from "react";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Clock, Package, Play } from "lucide-react-native";
+import { StallMediaLightbox } from "../../stall/components/StallMediaLightbox";
 import { colors } from "../../../theme";
 import { getProductStatus } from "../productStatus";
 import { hasActiveBoost } from "../../marketing/types";
@@ -10,6 +11,7 @@ import { formatPeso } from "../../../utils/money";
 
 /** Photo, name, price and amount for one listing, grouped in two cards (Gestalt common region, Wertheimer et al.). */
 export function ProductDetailsSummary({ product }: { product: Product }) {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
   const qty = parseFloat(product.productQty as string) || 0;
   const originalQty = product.originalQty != null ? parseFloat(product.originalQty as string) : qty;
   const price = parseFloat(product.productPrice as string) || 0;
@@ -31,25 +33,31 @@ export function ProductDetailsSummary({ product }: { product: Product }) {
       {mediaList.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mediaStrip}>
           {mediaList.map((item, idx) => (
-            <View key={item.id} style={[styles.photoCard, styles.mediaSlide]}>
+            <Pressable
+              key={item.id}
+              onPress={() => setOpenIndex(idx)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open listing ${item.mediaType} ${idx + 1}`}
+              style={[styles.photoCard, styles.mediaSlide]}
+            >
               {item.mediaType === "image" && item.displayUrl ? (
-                <Image source={{ uri: item.displayUrl }} style={styles.photo} />
+                <Image source={{ uri: item.displayUrl, cache: "force-cache" }} style={styles.photo} />
               ) : (
                 <View style={styles.videoPlaceholder}>
-                  <Video size={32} color={colors.primary} />
-                  <Text style={styles.photoEmpty}>Video {idx + 1}</Text>
+                  <View style={styles.playCircle}><Play size={18} color={colors.white} fill={colors.white} /></View>
+                  <Text style={styles.videoLabel}>Play video {idx + 1}</Text>
                 </View>
               )}
               <View style={styles.mediaBadge}>
                 <Text style={styles.mediaBadgeText}>{idx + 1} / {mediaList.length}</Text>
               </View>
-            </View>
+            </Pressable>
           ))}
         </ScrollView>
       ) : (
         <View style={styles.photoCard}>
           {imageUrl ? (
-            <Image source={{ uri: imageUrl }} style={styles.photo} />
+            <Image source={{ uri: imageUrl, cache: "force-cache" }} style={styles.photo} />
           ) : (
             <>
               <Package size={44} color={colors.textMuted} />
@@ -122,6 +130,8 @@ export function ProductDetailsSummary({ product }: { product: Product }) {
           </View>
         </View>
       </View>
+
+      <StallMediaLightbox items={mediaList} index={openIndex} kindLabel="Listing" onClose={() => setOpenIndex(null)} onChangeIndex={setOpenIndex} />
     </>
   );
 }

@@ -1,12 +1,13 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "../../../db";
 import { seller_visibility_boosts, sellers_product } from "../../../db/schema";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
 import { readPriceDropNow } from "./seller.price-reduction.drop-now.read";
 
 /** Listings whose 6-hour price drop rule is running: when the next drop comes, and whether it can be brought forward now. */
 export async function listSellerRunningPriceDrops(sellerId: string) {
-  return db.transaction(async (tx) => {
+  const rawItems = await db.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId);
     const rows = await tx.select({
       boostId: seller_visibility_boosts.id,
@@ -45,6 +46,15 @@ export async function listSellerRunningPriceDrops(sellerId: string) {
         waitUntil: now.waitUntil,
       });
     }
-    return { items };
+    return items;
   });
+
+  const mediaMap = await readListingMediaMap([...new Set(rawItems.map((item) => item.productId))]);
+  const items = await Promise.all(
+    rawItems.map(async (item) => ({
+      ...item,
+      imageUrl: await resolvePrimaryListingImage(mediaMap.get(item.productId) ?? [], item.imageUrl, sellerId),
+    })),
+  );
+  return { items };
 }

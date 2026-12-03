@@ -2,8 +2,8 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "../../../db";
 import { sellers_product } from "../../../db/schema";
 import { OrderError } from "../../../utils/order-types";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
-import { getProductImageDisplayUrl } from "../../../utils/product-image";
 
 export async function getSellerProductShare(sellerId: string, productId: string) {
   const product = await db.transaction(async (tx) => {
@@ -25,7 +25,8 @@ export async function getSellerProductShare(sellerId: string, productId: string)
     try { shareUrl = new URL(path, baseUrl).toString(); }
     catch { /* Keep the relative path when the configured origin is invalid. */ }
   }
-  const imageUrl = product.imagUrl ? await getProductImageDisplayUrl(product.imagUrl, sellerId) : null;
+  const mediaMap = await readListingMediaMap([product.id]);
+  const imageUrl = await resolvePrimaryListingImage(mediaMap.get(product.id) ?? [], product.imagUrl, sellerId);
   const price = product.productPrice ? ` for PHP ${Number(product.productPrice).toFixed(2)}` : "";
   return {
     productId: product.id,

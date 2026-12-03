@@ -1,6 +1,6 @@
 import { and, count, desc, eq, isNotNull, lte, ne } from "drizzle-orm";
 import { db } from "../../../db";
-import { listing_cycles, seller_visibility_boosts, sellers_product } from "../../../db/schema";
+import { listing_cycles, listing_media, seller_visibility_boosts, sellers_product } from "../../../db/schema";
 import { OrderError } from "../../../utils/order-types";
 import { getFirstPostCooldownEnd } from "../../../utils/boost-cooldown";
 import { isBoostStuck } from "./seller.visibility-boost.used";
@@ -38,7 +38,10 @@ export async function queueSellerVisibilityBoost(sellerId: string, productId: st
     if (!product.isActive || !product.isMarketable || Number(product.productQty ?? 0) <= 0) {
       throw new OrderError(409, "This listing is not available to boost");
     }
-    if (!product.imagUrl) throw new OrderError(409, "Add a product photo before boosting visibility");
+    if (!product.imagUrl) {
+      const [{ mediaCount }] = await tx.select({ mediaCount: count() }).from(listing_media).where(eq(listing_media.productId, productId));
+      if (Number(mediaCount ?? 0) === 0) throw new OrderError(409, "Add a product photo or video before boosting visibility");
+    }
 
     const [cycle] = await tx.select({ id: listing_cycles.id }).from(listing_cycles).where(and(
       eq(listing_cycles.productId, productId),

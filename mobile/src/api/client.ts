@@ -59,7 +59,7 @@ export class ApiError extends Error {
 const API_TIMEOUT_MS = 20_000;
 /** Photos are sent after shrinking, but weak signal can still be slow, so uploads wait a full minute. */
 export const UPLOAD_TIMEOUT_MS = 60_000;
-const OFFLINE_MESSAGE = "We could not reach Agrivive. Check your internet connection and try again.";
+export const OFFLINE_MESSAGE = "We could not reach Agrivive. Check your internet connection and try again.";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Called when the server says this account is paused or blocked, so the app can show that screen from anywhere. */
@@ -68,6 +68,18 @@ export function setAccountClosedHandler(handler: ((message: string) => void) | n
   accountClosedHandler = handler;
 }
 const accountClosedText = /restore your account|come back in/i;
+
+export function notifyAccountClosed(status: number, message: string) {
+  if (status === 403 && accountClosedText.test(message)) accountClosedHandler?.(message);
+}
+
+export async function getAuthCookie(): Promise<string> {
+  try {
+    return (await authClient.getCookie()) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 /** Logs a failed load; a paused or blocked account is expected, so it gets a quiet warning instead of a red error. */
 export function logApiError(label: string, err: unknown) {
@@ -103,12 +115,7 @@ async function apiFetchOnce<T>(
   const baseUrl = getApiBaseUrl();
   const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
 
-  let cookieHeader = "";
-  try {
-    cookieHeader = await authClient.getCookie();
-  } catch (e) {
-    // Ignore cookie retrieval failure if none exists
-  }
+  const cookieHeader = await getAuthCookie();
 
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
 
@@ -137,7 +144,7 @@ async function apiFetchOnce<T>(
         (isJson && data?.message) ||
         (typeof data === "string" && data) ||
         `Request failed with status ${response.status}`;
-      if (response.status === 403 && accountClosedText.test(String(errorMessage))) accountClosedHandler?.(String(errorMessage));
+      notifyAccountClosed(response.status, String(errorMessage));
       throw new ApiError(response.status, errorMessage, data);
     }
 

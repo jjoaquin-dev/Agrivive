@@ -7,6 +7,7 @@ import { countUsedBoosts } from "./seller.visibility-boost.used";
 import { readPriceDropNow } from "./seller.price-reduction.drop-now.read";
 import { readBoostProgress } from "./seller.visibility-boost.progress";
 import { readBoostChannels } from "./seller.visibility-boost.channels";
+import { readListingMediaMap, resolvePrimaryListingImage } from "../../../utils/listing-media";
 import { requireVerifiedSeller } from "../../../utils/seller-access";
 
 function errorMessage(status: string) {
@@ -28,7 +29,7 @@ function readPriceDropRule(boost: {
 }
 
 export async function readSellerVisibilityBoost(sellerId: string, productId: string) {
-  return db.transaction(async (tx) => {
+  const data = await db.transaction(async (tx) => {
     await requireVerifiedSeller(tx, sellerId);
     const now = new Date();
     const [product] = await tx.select({
@@ -145,4 +146,13 @@ export async function readSellerVisibilityBoost(sellerId: string, productId: str
       boost: boost ? { ...boost, errorMessage: errorMessage(boost.status), progress, channels } : null,
     };
   });
+
+  const mediaMap = await readListingMediaMap([data.product.id]);
+  const media = mediaMap.get(data.product.id) ?? [];
+  const primaryImage = await resolvePrimaryListingImage(media, data.product.imageUrl, sellerId);
+  return {
+    ...data,
+    product: { ...data.product, imageUrl: primaryImage, media },
+    boost: data.boost ? { ...data.boost, imageUrl: primaryImage } : null,
+  };
 }

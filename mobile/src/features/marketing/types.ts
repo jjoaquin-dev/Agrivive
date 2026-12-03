@@ -1,3 +1,5 @@
+import type { ListingMediaItem } from "../inventory/types";
+
 /** New boosts are always "initial". "price_reduction" only appears on boosts made before that kind was removed. */
 export type SellerBoostReason = "initial" | "price_reduction";
 export type SellerVisibilityBoostStatus = "prompt" | "queued" | "sent" | "failed" | "dismissed";
@@ -72,6 +74,7 @@ export interface SellerProductBoostResponse {
     id: string;
     productName: string;
     imageUrl: string | null;
+    media?: ListingMediaItem[];
     currentPrice: number;
     basePrice: number;
     quantity?: number | null;

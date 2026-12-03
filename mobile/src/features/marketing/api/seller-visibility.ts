@@ -18,6 +18,9 @@ export interface SellerVisibilityItem {
   score: number | null;
   rank?: number | null;
   totalRanked?: number;
+  marketRank?: number | null;
+  marketTotal?: number | null;
+  marketScore?: number | null;
   reason?: string;
   criteria?: SellerVisibilityCriteria;
   normalizedCriteria?: SellerVisibilityCriteria;

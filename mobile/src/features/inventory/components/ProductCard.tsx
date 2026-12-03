@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, Image, Pressable } from "react-native";
 import { useRouter } from "expo-router";
-import { Package, ChevronDown, ChevronUp, TrendingDown, Pencil, Megaphone } from "lucide-react-native";
+import { Package, ChevronDown, ChevronUp, TrendingDown, Pencil, Megaphone, Video } from "lucide-react-native";
 import { colors } from "../../../theme";
 import { ButtonComponent } from "../../../components/ButtonComponent";
 import type { Product } from "../types";
@@ -44,7 +44,9 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({ product, onPress, on
       <Pressable onPress={onPress} style={styles.topRow} accessibilityRole="button" accessibilityLabel={`Open ${product.productName}`}>
         <View style={styles.thumbnail}>
           {imageUrl ? (
-            <Image source={{ uri: imageUrl }} style={styles.thumbnailImage} />
+            <Image source={{ uri: imageUrl, cache: "force-cache" }} style={styles.thumbnailImage} />
+          ) : product.media?.some((m) => m.mediaType === "video") ? (
+            <Video size={26} color={colors.primary} />
           ) : (
             <Package size={28} color={colors.primary} />
           )}

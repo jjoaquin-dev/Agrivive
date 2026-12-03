@@ -20,6 +20,7 @@ interface Props {
   items: LightboxMediaItem[];
   index: number | null;
   deletingId?: string | null;
+  kindLabel?: string;
   onClose: () => void;
   onChangeIndex: (next: number) => void;
   onDelete?: (id: string) => void;
@@ -35,12 +36,21 @@ function buildVideoHtml(url: string, contentType: string): string {
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   video { width: 100%; height: 100%; max-height: 100vh; object-fit: contain; background: #000; }
+  #loader { position: absolute; color: #fff; font-family: sans-serif; font-size: 13px; background: rgba(0,0,0,0.6); padding: 8px 14px; border-radius: 999px; pointer-events: none; }
 </style>
 </head>
 <body>
-  <video id="player" controls autoplay playsinline preload="metadata"></video>
+  <div id="loader">Loading video...</div>
+  <video id="player" controls autoplay playsinline preload="auto"></video>
   <script>
     var v = document.getElementById("player");
+    var l = document.getElementById("loader");
+    var hide = function () { if (l) l.style.display = "none"; };
+    v.addEventListener("loadeddata", hide);
+    v.addEventListener("canplay", hide);
+    v.addEventListener("playing", hide);
+    v.addEventListener("waiting", function () { if (l) { l.textContent = "Loading video..."; l.style.display = "block"; } });
+    v.addEventListener("error", function () { if (l) { l.textContent = "Could not play this video."; l.style.display = "block"; } });
     var s = document.createElement("source");
     s.src = ${safeUrl};
     s.type = ${safeType};
@@ -55,6 +65,7 @@ export function StallMediaLightbox({
   items,
   index,
   deletingId,
+  kindLabel = "Stall",
   onClose,
   onChangeIndex,
   onDelete,
@@ -74,7 +85,7 @@ export function StallMediaLightbox({
           </Pressable>
           <View style={styles.counterWrap}>
             <Text style={styles.counterText}>{safeIndex + 1} of {items.length}</Text>
-            <Text style={styles.kindText}>{current?.mediaType === "video" ? "Stall Video" : "Stall Photo"}</Text>
+            <Text style={styles.kindText}>{current?.mediaType === "video" ? `${kindLabel} Video` : `${kindLabel} Photo`}</Text>
           </View>
           {onDelete && current ? (
             <Pressable
@@ -112,7 +123,7 @@ export function StallMediaLightbox({
               </View>
             )
           ) : uri ? (
-            <Image source={{ uri }} style={styles.image} resizeMode="contain" accessibilityLabel={`Stall photo ${safeIndex + 1}`} />
+            <Image source={{ uri, cache: "force-cache" }} style={styles.image} resizeMode="contain" accessibilityLabel={`${kindLabel} photo ${safeIndex + 1}`} />
           ) : (
             <View style={styles.missingBox}>
               <Text style={styles.missingText}>Photo preview unavailable right now.</Text>
@@ -155,7 +166,7 @@ export function StallMediaLightbox({
                   style={[styles.thumb, active && styles.thumbActive]}
                 >
                   {item.mediaType === "image" && thumbUri ? (
-                    <Image source={{ uri: thumbUri }} style={styles.thumbImg} resizeMode="cover" />
+                    <Image source={{ uri: thumbUri, cache: "force-cache" }} style={styles.thumbImg} resizeMode="cover" />
                   ) : (
                     <Play size={16} color={colors.white} fill={colors.white} />
                   )}
