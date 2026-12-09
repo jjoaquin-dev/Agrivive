@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4 AS build
+FROM oven/bun:1.4.5 AS build
 
 WORKDIR /app
 
@@ -12,7 +12,7 @@ ARG NEXT_PUBLIC_RECAPTCHA_SITE_KEY
 
 RUN --mount=type=secret,id=web_env,target=/app/.env,required=false bun run build
 
-FROM oven/bun:1.4.4-slim
+FROM oven/bun:1.4.5-slim
 
 WORKDIR /app
 
